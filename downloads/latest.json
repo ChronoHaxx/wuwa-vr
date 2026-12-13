@@ -1,27 +1,27 @@
 {
   "schema": 1,
   "repository": "ChronoHaxx/wuwa-vr",
-  "date": "2026-12-12",
+  "date": "2026-12-13",
   "note": "Cumulative GitHub release asset download counts. See docs/METRICS.md on main for what each category means.",
   "totals": {
-    "all": 1083,
-    "installer": 240,
+    "all": 1124,
+    "installer": 246,
     "app_update": 126,
-    "mod_package": 512,
+    "mod_package": 544,
     "source": 44,
-    "docs": 153,
+    "docs": 156,
     "other": 8
   },
   "releases": [
     {
       "tag": "beta-1-2-8",
       "published": "2026-11-17",
-      "all": 167,
-      "installer": 56,
+      "all": 196,
+      "installer": 62,
       "app_update": 24,
-      "mod_package": 65,
+      "mod_package": 85,
       "source": 4,
-      "docs": 18,
+      "docs": 21,
       "other": 0,
       "assets": [
         {
@@ -32,27 +32,27 @@
         {
           "name": "releases.win-beta.json",
           "category": "docs",
-          "downloads": 2
+          "downloads": 3
         },
         {
           "name": "SHA256SUMS.txt",
           "category": "docs",
-          "downloads": 6
+          "downloads": 7
         },
         {
           "name": "START-HERE.txt",
           "category": "docs",
-          "downloads": 10
+          "downloads": 11
         },
         {
           "name": "WuWa-VR-Launcher.zip",
           "category": "mod_package",
-          "downloads": 65
+          "downloads": 85
         },
         {
           "name": "WuWa-VR-Setup.exe",
           "category": "installer",
-          "downloads": 56
+          "downloads": 62
         },
         {
           "name": "WuWa-VR-Source.zip",
@@ -64,10 +64,10 @@
     {
       "tag": "beta-1-2-7",
       "published": "2026-11-12",
-      "all": 104,
+      "all": 116,
       "installer": 25,
       "app_update": 15,
-      "mod_package": 49,
+      "mod_package": 61,
       "source": 5,
       "docs": 10,
       "other": 0,
@@ -95,7 +95,7 @@
         {
           "name": "WuWa-VR-Launcher.zip",
           "category": "mod_package",
-          "downloads": 49
+          "downloads": 61
         },
         {
           "name": "WuWa-VR-Setup.exe",

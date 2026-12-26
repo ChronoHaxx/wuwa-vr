@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "repository": "ChronoHaxx/wuwa-vr",
-  "date": "2026-12-25",
+  "date": "2026-12-26",
   "note": "Cumulative GitHub release asset download counts. See docs/METRICS.md on main for what each category means.",
   "totals": {
-    "all": 1214,
-    "installer": 273,
+    "all": 1220,
+    "installer": 274,
     "app_update": 129,
-    "mod_package": 596,
-    "source": 46,
+    "mod_package": 599,
+    "source": 48,
     "docs": 162,
     "other": 8
   },
@@ -16,11 +16,11 @@
     {
       "tag": "beta-1-2-8",
       "published": "2026-11-17",
-      "all": 277,
-      "installer": 89,
+      "all": 282,
+      "installer": 90,
       "app_update": 26,
-      "mod_package": 129,
-      "source": 6,
+      "mod_package": 131,
+      "source": 8,
       "docs": 27,
       "other": 0,
       "assets": [
@@ -47,27 +47,27 @@
         {
           "name": "WuWa-VR-Launcher.zip",
           "category": "mod_package",
-          "downloads": 129
+          "downloads": 131
         },
         {
           "name": "WuWa-VR-Setup.exe",
           "category": "installer",
-          "downloads": 89
+          "downloads": 90
         },
         {
           "name": "WuWa-VR-Source.zip",
           "category": "source",
-          "downloads": 6
+          "downloads": 8
         }
       ]
     },
     {
       "tag": "beta-1-2-7",
       "published": "2026-11-12",
-      "all": 123,
+      "all": 124,
       "installer": 25,
       "app_update": 16,
-      "mod_package": 67,
+      "mod_package": 68,
       "source": 5,
       "docs": 10,
       "other": 0,
@@ -95,7 +95,7 @@
         {
           "name": "WuWa-VR-Launcher.zip",
           "category": "mod_package",
-          "downloads": 67
+          "downloads": 68
         },
         {
           "name": "WuWa-VR-Setup.exe",

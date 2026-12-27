@@ -337,3 +337,8 @@ date,tag,published,asset,category,download_count
 2026-12-26,beta-1-2-8,2026-11-17,WuWa-VR-Setup.exe,installer,90
 2026-12-26,beta-1-2-8,2026-11-17,WuWa-VR-Source.zip,source,8
 2026-12-26,beta-1-2-7,2026-11-12,WuWa-VR-Launcher.zip,mod_package,68
+2026-12-27,beta-1-2-8,2026-11-17,releases.win-beta.json,docs,4
+2026-12-27,beta-1-2-8,2026-11-17,SHA256SUMS.txt,docs,10
+2026-12-27,beta-1-2-8,2026-11-17,START-HERE.txt,docs,16
+2026-12-27,beta-1-2-8,2026-11-17,WuWa-VR-Launcher.zip,mod_package,132
+2026-12-27,beta-1-2-8,2026-11-17,WuWa-VR-Setup.exe,installer,91

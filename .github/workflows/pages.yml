@@ -37,12 +37,13 @@ jobs:
         run: |
           sed -i "s/\"siteBuild\": \"dev\"/\"siteBuild\": \"${GITHUB_SHA::7}\"/" site/config.js
           grep -q "\"siteBuild\": \"${GITHUB_SHA::7}\"" site/config.js
-      # On any trouble this keeps the committed list and only warns.
+      # On any trouble this keeps the committed list and only warns. Only videos about this mod: the
+      # title or description names Wuthering Waves, WuWa or VR.
       - name: Fetch the newest videos
         id: latest
         continue-on-error: true
         timeout-minutes: 3
-        run: node dev/latest-videos.cjs --out site
+        run: node dev/latest-videos.cjs --out site --only 'wuthering|wuwa|\bVR\b'
       # A timed run that could not read the videos stops here: publishing the committed list
       # would put an older one over the newer one that is live.
       - uses: actions/configure-pages@v5

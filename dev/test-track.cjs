@@ -1,5 +1,5 @@
 // Isolated Node checks for the usage-count wrapper in site/app.js (docs/TRACKING-PLAN.md), in the
-// shared usage-counter collector's format (workers/usage-counter in ChronoHaxx/the-finals-outfit).
+// usage-counter collector's format.
 // Runs the real app.js in a sandbox with a fake browser: no network, no DOM library.
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const assert = require('node:assert/strict');

@@ -1,6 +1,7 @@
 #include <spdlog/spdlog.h>
 
 #include "Framework.hpp"
+#include "utility/WuWaSettingsFile.hpp"
 
 #include "mods/FrameworkConfig.hpp"
 #include "mods/VR.hpp"
@@ -56,7 +57,17 @@ std::optional<std::string> Mods::on_initialize_d3d_thread() const {
 }
 
 void Mods::reload_config(bool set_defaults) const {
-    utility::Config cfg{ Framework::get_persistent_dir("config.txt").string() };
+    if (!wuwa_settings_file::finish(std::chrono::seconds{set_defaults ? 4 : 1}) && !set_defaults) {
+        spdlog::error("Settings not read again: the last change is still waiting to be written");
+        return;
+    }
+    const auto file = wuwa_settings_file::load(Framework::get_persistent_dir("config.txt"), wuwa_settings_file::Backup::use);
+    wuwa_settings_file::config_read = file.state != wuwa_settings_file::State::unreadable;
+    if (file.from_backup) spdlog::warn("config.txt was empty: settings read from config.txt.bak");
+    if (!wuwa_settings_file::config_read) spdlog::error("config.txt cannot be read: defaults for now, and nothing is saved over it");
+
+    utility::Config cfg{};
+    for (const auto& [key, value] : file.values) cfg.set(key, value);
 
     for (auto& mod : m_mods) {
         spdlog::info("{:s}::on_config_load()", mod->get_name().data());

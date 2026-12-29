@@ -1,0 +1,669 @@
+{
+ "pad": [
+  {
+   "key": "WuWaControls_PadRecenter",
+   "name": "Recenter view",
+   "help": "Faces the view forward from where you are now.",
+   "standard": 0
+  },
+  {
+   "key": "WuWaControls_PadGameUi",
+   "name": "Show / hide game UI",
+   "help": "Hides the game's HUD and menus for a clean view, and brings them back.",
+   "standard": 1
+  },
+  {
+   "key": "WuWaControls_PadMouseMode",
+   "name": "HUD / mouse mode",
+   "help": "Moves the HUD, or points at the game's menus like a mouse.",
+   "standard": 2
+  },
+  {
+   "key": "WuWaControls_PadFixedCamera",
+   "name": "Game / fixed camera",
+   "help": "The fixed camera stays behind you and does not swing on its own.",
+   "standard": 3
+  },
+  {
+   "key": "WuWaControls_PadPortal",
+   "name": "Portal window",
+   "help": "Shows the game in a window in front of you instead of all around.",
+   "standard": 4
+  },
+  {
+   "key": "WuWaControls_PadDiorama",
+   "name": "Diorama (10×)",
+   "help": "The world becomes a miniature in front of you.",
+   "standard": 5
+  },
+  {
+   "key": "WuWaControls_PadFirstPerson",
+   "name": "First person",
+   "help": "You look through your character's eyes.",
+   "standard": 6
+  },
+  {
+   "key": "WuWaControls_PadPinCard",
+   "name": "Keep the controls card open",
+   "help": "The controls card stays up without holding anything.",
+   "standard": 7
+  },
+  {
+   "key": "WuWaControls_PadAnimation",
+   "name": "First person: full animation",
+   "help": "In first person, your view moves with every step and turn of your character.",
+   "standard": 8
+  }
+ ],
+ "keyboard": [
+  {
+   "key": "WuWaControls_KeyStereo",
+   "name": "Full VR / stereo screen",
+   "help": "Changes between the world all around you and a big 3D screen.",
+   "standard": 0
+  },
+  {
+   "key": "WuWaControls_KeyMono",
+   "name": "Mono theatre",
+   "help": "A big flat screen, the easiest on your eyes. The same key goes back.",
+   "standard": 1
+  },
+  {
+   "key": "WuWaControls_KeyPortal",
+   "name": "Portal window",
+   "help": "Shows the game in a window in front of you instead of all around.",
+   "standard": 2
+  },
+  {
+   "key": "WuWaControls_KeyDiorama",
+   "name": "Diorama (10×)",
+   "help": "The world becomes a miniature in front of you.",
+   "standard": 3
+  },
+  {
+   "key": "WuWaControls_KeyBlur",
+   "name": "Blur (depth of field)",
+   "help": "The game's background blur, on or off.",
+   "standard": 10
+  },
+  {
+   "key": "WuWaControls_KeyHideNear",
+   "name": "Hide characters at your eyes",
+   "help": "Hides anyone who stands right where your eyes are.",
+   "standard": 20
+  },
+  {
+   "key": "WuWaControls_KeyGameUi",
+   "name": "Show / hide game UI",
+   "help": "Hides the game's HUD and menus for a clean view, and brings them back.",
+   "standard": 14
+  },
+  {
+   "key": "WuWaControls_KeyRecenter",
+   "name": "Recenter view",
+   "help": "Faces the view forward from where you are now.",
+   "standard": 23
+  },
+  {
+   "key": "WuWaControls_KeyFirstPerson",
+   "name": "First person",
+   "help": "You look through your character's eyes.",
+   "standard": 12
+  },
+  {
+   "key": "WuWaControls_KeyFixedCamera",
+   "name": "Game / fixed camera",
+   "help": "The fixed camera stays behind you and does not swing on its own.",
+   "standard": 24
+  },
+  {
+   "key": "WuWaControls_KeyFreecam",
+   "name": "Freecam",
+   "help": "Flies the camera away from your character.",
+   "standard": 11
+  },
+  {
+   "key": "WuWaControls_KeyAnimation",
+   "name": "First person: full animation",
+   "help": "In first person, your view moves with every step and turn of your character.",
+   "standard": 13
+  },
+  {
+   "key": "WuWaControls_KeyMouseMode",
+   "name": "HUD / mouse mode",
+   "help": "Moves the HUD, or points at the game's menus like a mouse.",
+   "standard": 19
+  },
+  {
+   "key": "WuWaControls_KeyPinCard",
+   "name": "Keep the controls card open",
+   "help": "The controls card stays up without holding anything.",
+   "standard": 17
+  },
+  {
+   "key": "WuWaControls_KeyScreenshot",
+   "name": "Screenshot",
+   "help": "Takes a Windows screenshot of the game's window.",
+   "standard": 22
+  }
+ ],
+ "keys": "1234567890BCFGHIJKLMNOPRTUVXYZ",
+ "buttons": [
+  "A / ✕",
+  "B / ○",
+  "LB / L1",
+  "RB / R1",
+  "LT / L2",
+  "RT / R2",
+  "View / Create",
+  "Menu / Options",
+  "D-pad down"
+ ],
+ "vrKey": "VR key",
+ "vrKeys": [
+  "Off",
+  "Key left of 1",
+  "Right Ctrl"
+ ],
+ "fixed": [
+  {
+   "device": "pad",
+   "title": "",
+   "rows": [
+    {
+     "keys": "L3 + Y / X",
+     "does": "Camera up / down",
+     "when": ""
+    },
+    {
+     "keys": "L3 + Y / X",
+     "does": "Story camera: nearer / back",
+     "when": ""
+    },
+    {
+     "keys": "L3 + Y + X",
+     "does": "Y + X together: back to default",
+     "when": ""
+    },
+    {
+     "keys": "L3 + R3",
+     "does": "WuWa VR menu",
+     "when": ""
+    },
+    {
+     "keys": "Click R3 twice",
+     "does": "Freecam",
+     "when": ""
+    },
+    {
+     "keys": "Click L3 twice",
+     "does": "Screenshot",
+     "when": ""
+    }
+   ]
+  },
+  {
+   "device": "pad",
+   "title": "HOLD LT + RT",
+   "rows": [
+    {
+     "keys": "LT + RT → R3",
+     "does": "Click: full VR / stereo screen",
+     "when": ""
+    },
+    {
+     "keys": "LT + RT → R3 0.8 s",
+     "does": "Hold: mono theatre on / off",
+     "when": ""
+    },
+    {
+     "keys": "LT + RT → L3",
+     "does": "Click: blur on / off",
+     "when": ""
+    },
+    {
+     "keys": "LT + RT → L3 0.8 s",
+     "does": "Stereo screen on / off (hold 0.8 s)",
+     "when": ""
+    },
+    {
+     "keys": "LT + RT → Y",
+     "does": "Press: hide characters at your eyes",
+     "when": ""
+    }
+   ]
+  },
+  {
+   "device": "pad",
+   "title": "CAMERAS",
+   "rows": [
+    {
+     "keys": "LB + LT / RT",
+     "does": "Fixed: farther / closer",
+     "when": ""
+    },
+    {
+     "keys": "Hold RB",
+     "does": "Full speed while Walk by default is on",
+     "when": ""
+    },
+    {
+     "keys": "Left / right stick",
+     "does": "Freecam: move / look",
+     "when": "Freecam"
+    },
+    {
+     "keys": "LT / LB",
+     "does": "Freecam: rise / descend",
+     "when": "Freecam"
+    },
+    {
+     "keys": "RT / double RT",
+     "does": "Freecam: boost / turbo",
+     "when": "Freecam"
+    }
+   ]
+  },
+  {
+   "device": "pad",
+   "title": "MENUS & HUD",
+   "rows": [
+    {
+     "keys": "LB + R3",
+     "does": "V once; hold 0.8 s for the Tab wheel",
+     "when": ""
+    },
+    {
+     "keys": "Left stick",
+     "does": "Move cursor",
+     "when": "HUD / mouse mode"
+    },
+    {
+     "keys": "A / B",
+     "does": "Click / go back",
+     "when": "HUD / mouse mode"
+    },
+    {
+     "keys": "X + left stick",
+     "does": "Scroll",
+     "when": "HUD / mouse mode"
+    },
+    {
+     "keys": "D-pad",
+     "does": "Move map",
+     "when": "HUD / mouse mode"
+    },
+    {
+     "keys": "LT / RT",
+     "does": "HUD nearer / farther",
+     "when": "HUD / mouse mode"
+    },
+    {
+     "keys": "LB / RB",
+     "does": "HUD down / up",
+     "when": "HUD / mouse mode"
+    }
+   ]
+  },
+  {
+   "device": "pad",
+   "title": "WUWA VR MENU",
+   "rows": [
+    {
+     "keys": "L3 + R3",
+     "does": "Open / close the WuWa VR menu",
+     "when": ""
+    },
+    {
+     "keys": "D-pad / A / B",
+     "does": "Navigate / activate / back",
+     "when": "WuWa VR menu"
+    },
+    {
+     "keys": "LB / RB",
+     "does": "Change page",
+     "when": "WuWa VR menu"
+    },
+    {
+     "keys": "Y",
+     "does": "Move menu",
+     "when": "WuWa VR menu"
+    }
+   ]
+  },
+  {
+   "device": "keyboard",
+   "title": "",
+   "rows": [
+    {
+     "keys": "VR key",
+     "does": "Hold the key left of 1, then press a key",
+     "when": ""
+    },
+    {
+     "keys": "VR key + E / Q",
+     "does": "Camera up / down",
+     "when": ""
+    },
+    {
+     "keys": "VR key + E + Q",
+     "does": "E + Q together: back to default",
+     "when": ""
+    },
+    {
+     "keys": "VR key + Wheel",
+     "does": "Fixed camera closer / farther",
+     "when": ""
+    },
+    {
+     "keys": "Insert",
+     "does": "Open / close the WuWa VR menu",
+     "when": ""
+    },
+    {
+     "keys": "W A S D / Mouse",
+     "does": "Freecam: move / look",
+     "when": "Freecam"
+    },
+    {
+     "keys": "Space / Ctrl",
+     "does": "Freecam: rise / descend",
+     "when": "Freecam"
+    },
+    {
+     "keys": "Shift / Press Shift twice",
+     "does": "Freecam: boost / turbo",
+     "when": "Freecam"
+    }
+   ]
+  }
+ ],
+ "first": [
+  {
+   "page": "Views",
+   "name": "View mode",
+   "help": "Full VR: the game all around you. Stereo screen: a big 3D screen, for menus and scenes that look wrong in full VR. Mono theatre: a flat screen, the same picture in both eyes."
+  },
+  {
+   "page": "Camera",
+   "name": "Recenter view",
+   "help": "Faces the view forward from where you are now, as L3 + A does: the portal too, and your seated position when L3 + A resets position too is on (Camera page)."
+  },
+  {
+   "page": "Camera",
+   "name": "Smooth camera turns",
+   "help": "Smooths the game camera's left / right turns, so quick camera swings feel gentler."
+  },
+  {
+   "page": "HUD",
+   "name": "HUD size",
+   "help": "How large the game's HUD and menus appear."
+  },
+  {
+   "page": "Views",
+   "name": "Render resolution",
+   "help": "Pixels per eye compared with what your headset asks for. Lower is smoother in full VR. It changes after a moment."
+  },
+  {
+   "page": "Camera",
+   "name": "World scale",
+   "help": "How big the world feels. Above 1 the world is smaller and you feel bigger; below 1 it is the other way round. Diorama uses its own scale and leaves this alone."
+  }
+ ],
+ "topics": [
+  {
+   "title": "My eyes don't match",
+   "about": "Something shows in one eye only, blinks, or looks different in each eye.",
+   "intro": "Try these from the top. Each one works at once, so you can see the difference right away.",
+   "settings": [
+    {
+     "page": "Views",
+     "name": "Refill far lighting now",
+     "help": "Rebuilds the far lighting for both eyes now. Use it when distant hills or buildings look darker in one eye than the other. The picture pauses for a moment."
+    },
+    {
+     "page": "Views",
+     "name": "Match far detail between eyes",
+     "help": "Far trees and props switch detail together in both eyes. Recommended."
+    },
+    {
+     "page": "Views",
+     "name": "Both eyes get",
+     "help": "The game builds one eye from a plain default camera, so that eye misses the shot's camera settings. Blur only copies the depth of field across; All camera effects also copies grading, vignette, exposure and the rest."
+    },
+    {
+     "page": "Views",
+     "name": "Reflection correction",
+     "help": "Mirrored floors and water. On: each eye gets the reflection from its own place, so it lines up with what stands on it. Off: the game's own single view. Recommended."
+    },
+    {
+     "page": "Views",
+     "name": "God ray correction",
+     "help": "Light shafts in storm skies. On: each eye draws them from its own view, so they stay on the clouds. Off: the game's own single view."
+    },
+    {
+     "page": "Views",
+     "name": "Stop objects blinking on walls",
+     "help": "Windows, signs and other things that sit flat on a wall can blink on and off from a distance. This uses the game's more careful check for what is hidden, so they stay visible. Recommended."
+    }
+   ]
+  },
+  {
+   "title": "The HUD or a menu looks wrong",
+   "about": "Squashed, too small, too far away, or in the way.",
+   "intro": "Try these from the top. Each one works at once, so you can see the difference right away.",
+   "settings": [
+    {
+     "page": "HUD",
+     "name": "16:9 UI layout",
+     "help": "On: full VR lays out the HUD and menus like the flat game (16:9): round icons, story pictures whole, and the mouse hits what it points at. Off: 1.2.2's taller layout, where the Terminal fits on one page and the character screen's floor reflection keeps updating, but icons look flatter (HUD shape) and the mouse can miss."
+    },
+    {
+     "page": "HUD",
+     "name": "HUD shape (full VR)",
+     "help": "In full VR the game lays out its HUD for a 4:3 screen, which then looks squashed; 1.33 undoes that. Raise it if round icons still look like flat ovals. The stereo screen and mono theatre always keep the game's own shape."
+    },
+    {
+     "page": "HUD",
+     "name": "HUD size",
+     "help": "How large the game's HUD and menus appear."
+    },
+    {
+     "page": "HUD",
+     "name": "HUD distance",
+     "help": "How far away the HUD sits. Its stereo depth follows this distance."
+    },
+    {
+     "page": "HUD",
+     "name": "HUD follows your head",
+     "help": "On: the HUD stays in front of your eyes. Off: it stays put in the world and you look at it."
+    },
+    {
+     "page": "HUD",
+     "name": "Refresh HUD layout",
+     "help": "Asks the game to lay out its HUD again. Try it if the HUD looks stretched or cut off after switching views."
+    }
+   ]
+  },
+  {
+   "title": "Story scenes look wrong",
+   "about": "Faces too near or too far, someone in the way, or black bars.",
+   "intro": "Try these from the top. Each one works at once, so you can see the difference right away.",
+   "settings": [
+    {
+     "page": "Views",
+     "name": "Hide cutscene bars in full VR",
+     "help": "With the game's Cutscene Mode on letterbox, black bars cover the world above and below story scenes. In full VR they are hidden; the stereo and mono screens keep them. Recommended."
+    },
+    {
+     "page": "Camera",
+     "name": "Close-up match",
+     "help": "Dialogue shots use a zoom lens your headset's wide view can't show, so people look small and far. This moves you nearer, per shot, so they keep this share of their 2D size. At 0 you stay at the game camera's own spot, 100 matches the 2D shot and above 100 comes closer still. Game camera in full VR only."
+    },
+    {
+     "page": "Camera",
+     "name": "Hide characters at your eyes",
+     "help": "In story close-ups, a character right at your eyes but outside the flat shot (VR shows more around it) is hidden whole while it is there. Anyone the flat shot shows stays."
+    },
+    {
+     "page": "HUD",
+     "name": "HUD size",
+     "help": "How large the game's HUD and menus appear."
+    },
+    {
+     "page": "Views",
+     "name": "Story scenes use",
+     "help": "What automatic switching shows during story scenes and conversations. Keep current view leaves full VR, the stereo screen or mono as you have it."
+    },
+    {
+     "page": "Views",
+     "name": "Automatic cinematic screen",
+     "help": "Switches to a screen while a story video (mono theatre) or a story picture plays, then back to the view you had. Story scenes keep your view unless Story scenes use says otherwise."
+    }
+   ]
+  },
+  {
+   "title": "It's slow or blurry",
+   "about": "The picture stutters or looks soft. The first setting trades one for the other.",
+   "intro": "Try these from the top. The first one shows your frame rate while you change it.",
+   "settings": [
+    {
+     "page": "Views",
+     "name": "Render resolution",
+     "help": "Pixels per eye compared with what your headset asks for. Lower is smoother in full VR. It changes after a moment."
+    },
+    {
+     "page": "Views",
+     "name": "Background blur",
+     "help": "The 2D view's background blur, in full VR and on the stereo screen. In full VR the blur is scaled for the headset's wider lens and the focus follows Close-up match."
+    },
+    {
+     "page": "Views",
+     "name": "View mode",
+     "help": "Full VR: the game all around you. Stereo screen: a big 3D screen, for menus and scenes that look wrong in full VR. Mono theatre: a flat screen, the same picture in both eyes."
+    },
+    {
+     "page": "Views",
+     "name": "Same detail distance as the flat game",
+     "help": "VR's wide view makes the game switch buildings, rocks and props to simpler models about twice as close to you. This puts the switch back where the flat game has it. Full VR only. Turn it off if a busy area runs slowly."
+    },
+    {
+     "page": "Views",
+     "name": "Ambient occlusion",
+     "help": "Soft contact shadows in corners and under objects. On by default. It keeps the game's own setting and renders both eyes with a symmetric view, so rocks, hills and roofs shade the same in each eye; the picture is slightly softer. Off is a little faster."
+    },
+    {
+     "page": "Views",
+     "name": "Faster screens, one picture later",
+     "help": "Raises the frame rate on the stereo screen and mono theatre: each picture shows one frame later, so the graphics card never waits for it. The picture answers the stick a touch later; your head movement does not. Experimental."
+    }
+   ]
+  },
+  {
+   "title": "My position or size is wrong",
+   "about": "Face forward again, move your viewpoint up or down, or change how big the world feels.",
+   "intro": "Try these from the top. Each one works at once, so you can see the difference right away.",
+   "settings": [
+    {
+     "page": "Camera",
+     "name": "Recenter view",
+     "help": "Faces the view forward from where you are now, as L3 + A does: the portal too, and your seated position when L3 + A resets position too is on (Camera page)."
+    },
+    {
+     "page": "Camera",
+     "name": "Reset camera offset",
+     "help": "Sets all three offsets back to 0, the game camera's own position."
+    },
+    {
+     "page": "Camera",
+     "name": "Up / down",
+     "help": "Moves your viewpoint up or down from the game camera."
+    },
+    {
+     "page": "Camera",
+     "name": "Forward / back",
+     "help": "Moves your viewpoint forward from the game camera. Forward brings dialogue close-ups nearer, closer to how the 2D shot frames them. Applies in normal play too."
+    },
+    {
+     "page": "Camera",
+     "name": "World scale",
+     "help": "How big the world feels. Above 1 the world is smaller and you feel bigger; below 1 it is the other way round. Diorama uses its own scale and leaves this alone."
+    },
+    {
+     "page": "Camera",
+     "name": "L3 + A resets position too",
+     "help": "Recentering with L3 + A also moves your seated position back to the middle."
+    }
+   ]
+  },
+  {
+   "title": "My controls don't work",
+   "about": "The game ignores the controller, the keys or the mouse.",
+   "intro": "First press Alt once: after you switch windows, the game can miss button pairs such as LB + Y. Then try these from the top.",
+   "settings": [
+    {
+     "page": "HUD",
+     "name": "HUD / mouse mode",
+     "help": "The controller moves the mouse (A clicks, B goes back) and places the HUD (LT / RT distance, LB / RB height); the game gets no controller input meanwhile. Off at each launch."
+    },
+    {
+     "page": "Controls",
+     "name": "VR controllers",
+     "help": "Use the VR controllers as an Xbox pad for walking and sightseeing."
+    },
+    {
+     "page": "Controls",
+     "name": "Sharing with Xbox / treadmill",
+     "help": "Both together: buttons combine and each stick follows whichever is pushed further, so treadmill walking keeps working while you look around with VR. Last used wins: the other waits until you use it. VR only: the Xbox pad is ignored while VR controllers are on."
+    },
+    {
+     "page": "Controls",
+     "name": "Controller slot",
+     "help": "Which Xbox controller slot the VR controllers share. Automatic uses the one with a controller, such as a treadmill's virtual pad."
+    },
+    {
+     "page": "Controls",
+     "name": "Keep the mouse in the game window",
+     "help": "On: while the game is in front, the mouse stops at the window's edges, as in the flat game, so it cannot slip onto another monitor. Alt-Tab frees it. Off: the mouse moves freely between monitors."
+    },
+    {
+     "page": "Controls",
+     "name": "VR key",
+     "help": "The key you hold for the shortcuts. The key left of 1 is ` on US and UK keyboards (^ on German, ² on French); it never reaches the game."
+    }
+   ]
+  },
+  {
+   "title": "I feel sick",
+   "about": "Smoother camera turns and tilt, a level horizon, or the calmer stereo screen.",
+   "intro": "Try these from the top. Each one works at once, so you can see the difference right away.",
+   "settings": [
+    {
+     "page": "Camera",
+     "name": "Keep the horizon level",
+     "help": "Ignores the game camera's up / down tilt, so only your head looks up and down (decoupled pitch). Steadier, and worth trying in gravity-flip areas such as Avinoleum."
+    },
+    {
+     "page": "Camera",
+     "name": "Smooth camera turns",
+     "help": "Smooths the game camera's left / right turns, so quick camera swings feel gentler."
+    },
+    {
+     "page": "Camera",
+     "name": "Smooth camera tilt",
+     "help": "Smooths the game camera's up / down tilt."
+    },
+    {
+     "page": "Camera",
+     "name": "Game camera tilt in story scenes and ultimates",
+     "help": "While the horizon is kept level, story scenes, dialogue and ultimates still use the game camera's up / down tilt, so those shots stay framed as the game made them. Off: the horizon stays level there too."
+    },
+    {
+     "page": "Views",
+     "name": "View mode",
+     "help": "Full VR: the game all around you. Stereo screen: a big 3D screen, for menus and scenes that look wrong in full VR. Mono theatre: a flat screen, the same picture in both eyes."
+    }
+   ]
+  }
+ ]
+}

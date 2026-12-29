@@ -27,6 +27,9 @@ class LaunchRecovery(unittest.TestCase):
         self.data.mkdir()
         self.addCleanup(patch.stopall)
         patch.object(player, 'CONFIG', player.Config(self.app, self.data, self.root / 'profile')).start()
+        self.available = []  # what Windows lists: (manifest path, 0 usable or 1 switched off)
+        patch.object(player.winreg, 'QueryInfoKey', side_effect=lambda key: (0, len(self.available), 0)).start()
+        patch.object(player.winreg, 'EnumValue', side_effect=lambda key, i: (*self.available[i], 4)).start()
         patch.dict(player.JOB, {'kind': '', 'running': False, 'startedUtc': ''}, clear=True).start()
         self.now = datetime.now(timezone.utc)
         self.cancel = self.data / 'runs/attempt/cancel.request'
@@ -249,6 +252,33 @@ class LaunchRecovery(unittest.TestCase):
             result = player.openxr_status()
             self.assertTrue(result['isSimulator'] and result['canSimulator'])
             self.assertFalse(result['available'] or result['isBundledSimulator'])
+
+    def runtime(self, name, library='runtime.dll'):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        (path.parent / library).write_bytes(b'inert')
+        path.write_text(json.dumps({'runtime': {'library_path': library}}))
+        return str(path)
+
+    def test_headset_is_found_in_windows_list_when_a_simulator_was_saved_as_previous(self):
+        old = self.runtime('older/openxr_simulator.json', 'openxr_simulator.dll')
+        oculus, steam = self.runtime('Oculus/oculus_openxr_64.json'), self.runtime('SteamVR/steamxr_win64.json')
+        values = {'ActiveRuntime': str(self.simulator()), 'PreviousActiveRuntime': old}
+        with patch.object(player.winreg, 'OpenKey'), patch.object(player, 'require_idle'), \
+                patch.object(player.winreg, 'QueryValueEx', side_effect=lambda k, name: (values[name], 1)):
+            self.assertFalse(player.openxr_status()['canHeadset'])
+            self.available = [(old, 0), (str(self.root / 'gone/steamxr_win64.json'), 0), (steam, 1)]
+            self.assertFalse(player.openxr_status()['canHeadset'])
+            self.available = [(oculus, 0), (steam, 0)]
+            self.assertEqual(player.listed_headset(), steam)
+            self.assertTrue(player.openxr_status()['canHeadset'])
+            player.require_runtime('headset', values['ActiveRuntime'])
+            self.available = [(oculus, 0), (steam, 1)]
+            self.assertEqual(player.listed_headset(), oculus)
+            # A headset that was saved stays the first choice; the list is only the way out without one.
+            values['PreviousActiveRuntime'] = oculus
+            with patch.object(player, 'listed_headset', side_effect=AssertionError('not needed')):
+                self.assertTrue(player.openxr_status()['canHeadset'])
 
     def test_only_current_simulator_manifest_and_library_allow_launch(self):
         current = self.simulator()

@@ -15,6 +15,7 @@
 #include <sdk/FViewportInfo.hpp>
 
 #include "Framework.hpp"
+#include "utility/WuWaSettingsEmptied.hpp"
 
 class IModValue {
 public:
@@ -64,7 +65,10 @@ public:
                 m_value = *v;
             }
         } else {
-            auto v = cfg.get<T>(m_config_name);
+            // Something that is no number (a slip in an edit by hand) throws here, and nothing above catches it. The
+            // setting keeps its default instead.
+            decltype(cfg.get<T>(m_config_name)) v{};
+            try { v = cfg.get<T>(m_config_name); } catch (const std::exception&) {}
 
             if (v) {
                 m_value = *v;
@@ -74,6 +78,7 @@ public:
 
     virtual void config_save(utility::Config& cfg) override {
         if constexpr (std::is_same_v<T, std::string>) {
+            if (m_value.empty()) wuwa_settings_file::emptied().insert(m_config_name);
             cfg.set(m_config_name, m_value);
         } else {
             cfg.set<T>(m_config_name, m_value);

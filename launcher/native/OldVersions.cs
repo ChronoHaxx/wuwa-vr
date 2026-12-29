@@ -82,7 +82,12 @@ namespace WuWaVR.Manager
             {
                 cancel.ThrowIfCancellationRequested();
                 string folder = store.Folder(item); long before = Size(folder);
-                try { store.Remove(item); ClearGenerated(folder); result.Removed++; }
+                var changed = new List<string>();
+                try
+                {
+                    store.Remove(item, changed); ClearGenerated(folder); result.Removed++;
+                    if (changed.Count > 0) result.Retained.Add(item.release.DisplayLabel + ": changed since installation: " + String.Join(", ", changed));
+                }
                 catch (Exception error) when (!(error is OperationCanceledException))
                 { result.Retained.Add(item.release.DisplayLabel + ": " + error.Message); }
                 result.Freed += before - Size(folder);

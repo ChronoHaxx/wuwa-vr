@@ -33,6 +33,8 @@ std::string translate(std::string_view english);
 // Like translate, but never recorded as missing: text built at run time (status lines
 // with values) that may or may not be a catalog entry.
 std::string translate_quiet(std::string_view english);
+// How the current language writes D-pad Down in a shortcut ("L3 + D-pad Down").
+std::string down_name();
 // Text with letters that reached translate() in a non-English language and had no
 // translation, since the language loaded (at most 4000). For test sessions and checks:
 // write_missing() saves them to a file when the set changed; true when it wrote.

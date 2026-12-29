@@ -124,9 +124,18 @@ void CommandContext::wait(uint32_t ms) {
     auto completed = this->fence->GetCompletedValue();
     if (completed != UINT64_MAX && completed < this->fence_value) {
         const auto wait_started = GetTickCount64();
-        const auto result = WaitForSingleObject(this->fence_event, ms);
-        const auto waited_ms = GetTickCount64() - wait_started;
+        auto result = WaitForSingleObject(this->fence_event, ms);
         completed = this->fence->GetCompletedValue();
+        // The event can still carry the signal of an earlier submission, whose fence was already seen as complete
+        // before the event was set. Then this wait ended at once, with the GPU still at work: wait again.
+        while (result == WAIT_OBJECT_0 && completed < this->fence_value) {
+            const auto so_far = GetTickCount64() - wait_started;
+            if (ms != INFINITE && so_far >= ms) break;
+            if (FAILED(this->fence->SetEventOnCompletion(this->fence_value, this->fence_event))) break;
+            result = WaitForSingleObject(this->fence_event, ms == INFINITE ? INFINITE : ms - static_cast<uint32_t>(so_far));
+            completed = this->fence->GetCompletedValue();
+        }
+        const auto waited_ms = GetTickCount64() - wait_started;
         if (waited_ms > 250) {
             SPDLOG_WARNING_EVERY_N_SEC(2, "[VR] Slow GPU fence wait ({}) elapsed_ms={} requested_timeout_ms={} target_fence={} completed_fence={} result={}",
                 utility::narrow(this->internal_name), waited_ms, ms, this->fence_value, completed, result);

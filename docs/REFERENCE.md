@@ -165,7 +165,7 @@ How the UI has been handled over time:
 
 | Place | Holds | Applied |
 | --- | --- | --- |
-| `config.txt` in the profile | UEVR and WuWa options (`VR_*`, `UI_*`, `WindowMode_*`, `OpenXR_*`) | On load; saved when the UEVR menu closes |
+| `config.txt` in the profile | UEVR and WuWa options (`VR_*`, `UI_*`, `WindowMode_*`, `OpenXR_*`) | On load; every change is saved within about two seconds |
 | `cvars_data.txt`, `cvars_standard.txt` | Cvars UEVR holds at a value. We ship only `Engine_r.OneFrameThreadLag=0`. | Re-applied every engine tick |
 | `user_script.txt` | One console command per line, e.g. `r.Kuro.Letterbox 0`; `#` and `;` start comments | Once, on the first engine tick after the profile loads |
 | UEVR settings → CVars → **Spawn Native Console** | The game's own console (the `~` key) | Live |
@@ -187,6 +187,100 @@ The executable contains about 6,150 cvar names, 881 of them Kuro-specific.
 them; the help text is usually the one just before the name. Run it after each
 game patch. Keep the output private; it is extracted from the game.
 
+### Keeping the player's settings
+
+Losing a setting is a top-severity bug here. A search for such bugs on 28 Dec 2026 found twelve more; their rules are in
+the sections below. Two causes were found on 24 Dec 2026, both already in 1.2.8:
+
+- **Changing version.** The launcher carried settings over only from versions the new package lists (`settingsFrom`).
+  A private test lists public releases only, so every step from one test to the next, or from a test to a release,
+  put camera height, HUD distance, menu tilt and more back to the supplied values. Now the version in use proves itself
+  (`Get-WuWaInstalledPredecessor`): the launcher recorded which backend it applied, and no other backend sits there now.
+  Deleted, unplugged or held by an antivirus program is fine; a different backend, or no record, hands over nothing. If `config.txt` is there but empty, the launcher takes its `.bak` first, then the supplied file, and never
+  carries an empty one over. Test: `dev/test_profile_upgrade.ps1`.
+- **Saving in the game.** UEVR emptied `config.txt` and wrote it again line by line, with only the settings that version
+  knew. `WuWaSettingsFile.hpp` writes beside the old file, flushes it to the disk and swaps it in, keeps the previous
+  one as `.bak`, keeps settings it does not know, and never saves over a file it could not read. A deleted file stays
+  deleted: that is how players reset. Test: `dev/test_settings_file.cpp` (it kills a saving process 40 times).
+
+Two traps in that file. `ReplaceFileW` looks right but renames twice: a process killed in between left no `config.txt`
+at all, 14 times in 214. `MoveFileExW` with `MOVEFILE_REPLACE_EXISTING` swaps in one step. And a virus scanner holds a
+fresh file for up to 200 ms, so the menu's saves run on a thread of their own (`save_later`); anything that reads a file
+back calls `finish()` first. Saves of one file that are still waiting are added together, because every graphics
+variable (`CVarManager`) saves only itself. Known and left: started without the launcher, the injector creates an empty `config.txt`
+when there is none, and the game then takes the `.bak`. Reset through the launcher, which removes the spare copies.
+
+**When a setting is saved** (`WuWaAutoSave.hpp`). UEVR saved on opening and closing a menu only, so what a shortcut or a
+script changed was gone after quitting, and a crash with the menu open took everything since it opened. About ninety places
+change settings, so none has to say so: once a second the plugin compares what a save would write with what it wrote last,
+and a difference that is still there a second later is saved. Closing the window saves too. Three things follow:
+
+- **A value that is only for a while must say so**, or it becomes the player's. In C++: `wuwa_auto_save::temporary().hold(...)`.
+  In a script: `vr.set_mod_value("WuWaSettings_Temporary", "UI_Distance=1.4")`, after checking that
+  `get_mod_value("WuWaSettings_Temporary")` is `1` (an older plugin does not know it). A save then writes the player's own
+  value. An ordinary write of the same setting, from the menu for example, makes the new value theirs.
+- `on_config_save` runs every second now: it may only collect values, never write a file. The camera slots moved to
+  `Framework::save_config` for that reason.
+- **The freecam is never the camera the next game starts with.** It is saved as the camera it was entered from; a game that
+  starts in the freecam looks broken, because the character does not move.
+
+"Reset to Default Settings" in UEVR's classic window asks first, and keeps the settings it replaces as
+`config-before-reset-<date>-<time>.txt` (`WuWaSettingsReset.hpp`, the newest five). The window offers to bring them back.
+
+Tests: `dev/test_settings_file.cpp` (when it saves, temporary values, reset copies), `dev/test_step_plan.cpp`,
+`dev/test_menu_hud_restore.lua` (temporary HUD, saved layouts), `dev/test_camera_height.lua`.
+
+**The settings folder during a version change** (`WuWaBuildProfiles.ps1`, from `Set-WuWaManagedProfile` on). The launcher
+used to delete the folder's files and copy the new ones in; a file in use or a power cut in between left half a profile,
+and the next start took the supplied settings. Now:
+
+- The complete new profile is written to `.wuwa-switch\new` inside the profile and flushed, then swapped in by renames
+  only, with the old files kept in `.wuwa-switch\old`. `state.json` is the decision: if it names this switch's backup, the
+  switch counts; if not, everything is moved back, at once or at the next start of the launcher.
+- `state.json` is flushed and has a spare, `state.json.bak`. If neither can be read, it is put together again from the
+  newest backup's `state-before.json` and `transaction.json`. `manager.json` and the helper's `settings.json` have a spare
+  too, and a damaged file is kept under another name before it is replaced. An older launcher keeps the fields of
+  `manager.json` that it does not know.
+- **Uninstalled, then a newer version:** the mod's settings from before the uninstall come back.
+- **After going back a version there are two sets of settings.** The one that was not used stays on offer as
+  `leftSettings` in `state.json`. Before a launch that changes the version the app asks the helper
+  (`/api/settings-choice`, `wuwa-build.ps1 -Action SettingsChoice`) and then the player: the saved ones or the ones in use
+  now, with the version and the date of each. The answer goes along as `settings` (`current`, `saved` or `supplied`).
+  Without an answer (the web page does not ask) the suggested set is used: going back, that version's own settings; going
+  forward again, the newest. The other one stays on offer.
+- **Only a look at the other version, and back:** what was left first is in use again, so nothing older is offered before it
+  (found by an independent reader on 29 Dec 2026, with the released scripts of 1.2.8 and 1.2.9).
+- A version whose files were damaged keeps its offer: the player is asked, and an offer too many costs less than settings
+  that are never seen again.
+- `leftSettings` counts only while `leftSettingsAt` names the newest step (`lastBackup`). A launcher before 4.0.0 does not
+  know it and leaves the record of an older step in the file; then the newest backup tells. A repair passes the mark on.
+- **Uninstalled, then an older version with settings of its own:** the ones from before the uninstall stay on offer.
+- **A first install that fails** takes away everything it wrote (`"there": []` in the transaction means nothing was there).
+- Repairing the version in use never counts as a new version.
+
+Test: `dev/test_profile_upgrade.ps1` (it also cuts a switch off after every single step), and in the app
+`launcher/native/tests/`.
+
+The injector's window changes only the setting that was clicked in `config.txt` (`ModSettingsFile` in
+`GraphicsProfileStore.cs`); it wrote back everything it had read when it started. Test: `dev/test_injector_graphics.ps1`.
+
+Two of the settings (the resolution scale) live in the OpenXR runtime object. Restarting the headset connection makes a new
+one, so `VR::keep_openxr_settings` carries them over; its defaults would be saved as the player's within two seconds.
+
+**A cut-off `config.txt` is not repaired from its `.bak`** (tried and taken out on 29 Dec 2026). The only sign is a last line
+without a line break, and that is also how a file looks after an edit in Notepad: the repair brought back what the player had
+changed or deleted. Our own saves cannot leave half a file. An empty file is still read from its `.bak`.
+
+So: never write a settings file in place, never rebuild one from a fixed list, and give a setting whose meaning changes a
+new key. The launcher keeps a copy of `config.txt` from before every run (`runs\*\config-before.txt`); comparing them is
+how the first cause was found.
+
+**What "Default" means in the VR menu.** The value the package ships (`wuwa-profile-defaults.txt`, read once with the first
+config: `WuWaShippedDefaults.hpp`), or the code's default for a setting that file does not hold. The two differ in ten
+places (HUD size, distance and height, menu distance, smoothing speed, first-person motion and height, plane speed, drone
+thrust, lean). Before 25 Dec 2026 the menu used the code's: on an untouched install ten rows had the "you changed this" dot,
+and X on HUD up / down lifted the HUD half a metre. L3 + Y + X keeps its own two heights in the camera script (9 and 30).
+
 ## Part 2. Settings index
 
 Values are what the 1.1.2 profile ships. Defaults that are not in `config.txt`
@@ -201,7 +295,7 @@ come from the code.
 | `SynchronizationMode` | Very Late | When UEVR samples the headset pose relative to the frame | Judder that the thread-lag cvar does not fix |
 | `WuWaNativeFrameTiming` | on | Keeps OpenXR frame numbers in step when the Native Stereo Fix renders twice | Timing comparisons only |
 | `UncapFramerate` | on | Removes the game's frame cap so the headset rate can be reached | — |
-| `DisableHZBOcclusion` | on | Turns off Unreal's previous-frame depth culling, which culls wrongly for a second eye | Objects flicker at the edge of one eye |
+| `DisableHZBOcclusion` | on | Turns off Unreal's previous-frame depth culling, which culls wrongly for a second eye. The mod's **Stop objects blinking on walls** overrides it with Native Stereo Fix | Objects flicker at the edge of one eye |
 | `DisableInstanceCulling` | on | Turns off GPU instance culling | Same |
 | `DisableHDRCompositing` | on | Turns off Unreal's HDR UI compositing | HUD colour or brightness looks wrong |
 | `DisableBlurWidgets` | on | Hides UI blur widgets | Blurred menu backgrounds |
@@ -249,8 +343,9 @@ only the first-rendered eye: its volume (ViewState+0x27a8) replaces the cascade
 textures at +0xd0..+0x128 and the other eye's do not change. From test 21b
 `WuWaClvMismatch.hpp` reads both volumes each stereo pair and refills when one
 eye rebuilt alone (refill and loading change both; travel changes neither; off
-after 4 detector refills in 60 s, or on a game build without the code at
-0x3eaf373). Related
+after 4 detector refills in 60 s or 11 in half an hour, or on a game build without
+the code at 0x3eaf373). It ignores the six pairs after both eyes changed, because
+the render thread may still be writing one. Related
 cvars: `r.CLV.TriggerRefresh`, `r.CLV.UpdateEveryFrame`.
 
 **Shading on rocks and hills differs per eye (ambient occlusion).**
@@ -304,7 +399,20 @@ intended nearby rim light.
 
 **Reflections on the Resonators and team screens.**
 **Fixed** 1 Oct (per-eye mirror projection). The weapon and Echo submenus are
-**open** and deferred.
+**open** and deferred. The fix was off on game 3.8 (never ported). Ported to 4.0 on
+23 Dec 2026 for ordinary maps, headset check pending (`RENDER-4.0-PORT.md`).
+
+**The Resonators floor mirror stands still on some tabs (16:9 layout: on all).**
+**Cause likely, not proven** (4.0 program read, 25 Dec 2026).
+- **How the game does it:** each mirror on show is listed, and every frame sets up a new picture for each listed one. The one
+  switch before that is `r.Kuro.EnablePlanarReflection` (a decimal number; 0 or less skips them all, 4.0 `0x459b8d2`). There
+  is no test of size, distance or shape. A hidden mirror leaves the list, so a standing picture means: listed, not set up.
+- **Who sets the switch** is not in the program; the game's scripts can. Its value on that screen was never logged.
+- **In the mod** (`WuWaMirrorSwitch.hpp`, Test 36): while that screen is open, the switch is turned on again if it was on just
+  before. A player who has mirrors off keeps them off.
+- **What the log says** (`[WuWaMirror] character screen: mirrors on/off, new pictures yes/no, drawn yes/no`): off = the cause
+  above; on without new pictures = the mirror is hidden, or the map uses the shared mirror; new pictures not drawn = it is
+  judged out of sight.
 
 **Camera jumps differently in each eye at the end of an ultimate.**
 **Fixed** 28 Sep (cause 5, `WuWaStereoBasePose`). Owner-confirmed in the headset.
@@ -509,6 +617,85 @@ the menu at once.
 - **If it returns:**
 1. Confirm `cvars_data.txt` still has the line.
 2. Then compare `SynchronizationMode` settings.
+3. Only on the stereo screen or in the mono theatre, while the camera turns: see the next entry.
+
+**Old pictures flashing on the stereo screen or in the mono theatre while the camera turns.**
+**Fixed** (`VR_WuWaScreenWait`, on by default, DirectX 12 + OpenXR). The user confirmed it in the headset on 23 Dec 2026.
+- **Seen:** game 4.0 with SteamVR 2.19.7 (23 Dec 2026): 19 of 478 moving frames on the stereo screen
+  repeat the picture from two frames before. Full VR 0 of 372. Two 3.8 recordings (26 Nov 2026, an older
+  SteamVR): 0 of 1292 on the stereo screen. Mono was reported by the user, not recorded.
+- **Likely cause, not proven:** the panel image is shown before our copy into it has run on the GPU, so
+  its previous content appears. The game, the SteamVR version and the frame rate all changed between the
+  recordings, so none of them is singled out.
+- **The switch** waits for that copy before the image is released. The wait can cost frame rate: the log
+  has `[WuWaScreenWait]` with its average and longest time every 300 panels.
+- **Measure:** `python launcher/dev/wuwa_stale_frames.py <recording folder>`, turning the camera while recording.
+- **What it costs:** 10 to 14% of the frame rate on the simulator, 5 to 10 ms a picture. The copy is the last thing the
+  game frame asks of the graphics card, so waiting for it leaves the card with nothing to do until the game sends the
+  next frame.
+- **Ways to get it back.** Only A is measured; the other costs are estimates.
+
+  | Design | Expected cost | What it gives up |
+  | --- | --- | --- |
+  | A. Wait in the same frame (`VR_WuWaScreenWait`, today) | 10 to 14% | Frame rate |
+  | B. Hand the finished picture over at the start of the next frame (`VR_WuWaScreenNextFrame`) | 0 to 2% | The panel is one picture later. Head movement is not |
+  | C. A thread of its own waits | 0 to 3% | The order of frames is harder to keep right |
+  | D. Draw the panel into the eye pictures | A little graphics time | A big change; less sharp, no curved screen |
+
+- **B is written and off by default** (24 Dec 2026, `WuWaPanelRelease.hpp`). Not yet run in the game or a headset. It
+  falls back to A when the held picture would be older than 250 ms, right after a switch of view, or when the runtime
+  makes fewer than three images a panel.
+- **An image that fails to hand over** is given back at the next frame (`give_back`), or the swapchains are made again
+  after ten such frames, at most every ten seconds (`make_again`). Before 24 Dec 2026 it was never given back, and the
+  screen stayed black until a switch of view.
+- **Swapchains that cannot be made** (the runtime or the memory fails for a moment) are tried again after a second when
+  the world has none, after ten when only a panel has none (`retry_after_ms`). Nothing else would do it: without them
+  no frame is sent, so no later step runs into the fault.
+- **The wait for a free image has no limit** (`xrWaitSwapchainImage`, as in UEVR): a runtime that hangs, hangs the game.
+  Giving up after a second would mean making the swapchains again while SteamVR is only busy, for example loading.
+
+**Broken pictures for a moment when switching between full VR and a screen.**
+**Written, not tested in a headset** (`WuWaViewCurtain.hpp`, 24 Dec 2026, DirectX 12 + OpenXR).
+- **Seen:** 2 to 4 broken game frames at each of 10 switches in a 4.0 recording (23 Dec 2026).
+- **Cause:** the game needs a few frames to follow a switch: a black 16:9 corner from the flat camera, one eye still
+  without effects, or the old screen picture where the HUD belongs.
+- **What it does:** keeps the view black until both eyes have caught up, about 0.1 s and never more than 0.4 s.
+
+**Other faults in the 23 Dec 2026 recordings of game 4.0, not fixed.** All were recorded before Test 33.
+- Anna's ultimate art card floats as a small rectangle in full VR. Finding the object needs the game open.
+- Anna's red frame sits at each eye's outer edge instead of around the view.
+- A hit flash shows in one eye for one or two video frames. It may be the recorder; unproven.
+- Strong blur and dark flashes in some skills are the game's own effect, the same in both eyes.
+- The black box on "Leave now?" while recording was ours, for the player ID. Gone since 4.0.0, see the next entry.
+
+**A black bar over a pop-up while recording, or the player ID in a recording.**
+**Fixed** in 4.0.0 (28 Dec 2026); before it, the bar was our own.
+- **Seen:** the owner's recording of 28 Dec 2026 (Test 36, an old quest replayed) has the bar on the story "Summary" at 2:26,
+  4:13 and 4:22, over the start of its text. It was the box for the ESC menu's ID row: it followed every pop-up on that
+  drawing path, for up to 2 s, until the script had found and hidden the row, and on a pop-up without an ID it never did.
+- **Where the game has the ID** (text names in the UI files of 4.0): the HUD (`UiView_UID_Prefab`, `UID`), the ESC menu and the
+  profile page (`BtnUID/TxtUID`), photo mode, the shop and one event's share card (`TxtUID`, `TxtUid`), the friends list
+  (`TxtUid`) and the character showcase (`UiD`). No text on the login or loading screens has such a name. "Replay Mode" in the
+  corner is a text of its own (`TxtPlotReview`) and stays.
+- **What it does:** `utility/WuWaPrivacy.hpp` sees every text the game makes (one line in UObjectHook), knows these by name, and
+  any other text by the ID's own digits; `wuwa_uid_hide.lua` sets their alpha to 0 before the game has written the ID into
+  them. No box is left. If the HUD's ID cannot be hidden for 5 s of play during a recording, a note in the headset says so.
+- **Not covered:** photos saved earlier with the ID in the picture, names, chat, and web pages the game opens.
+
+**Full VR falls to a few frames a second after view switches.**
+**Cause likely, not proven** (read from old recordings and code, 25 Dec 2026).
+- **Seen:** four recordings of October 2026 drop to about 3 fps, from at once to 110 s after a switch from a screen, with
+  eyes of 3292 and 3560 pixels. Never at 2688: 146 switches in 203 minutes on 3.8 kept their frame rate, and screen memory
+  grew by less than 0.1 MB a switch.
+- **Likely cause:** the graphics card is full. Coming back to full VR adds 1.1 to 1.7 GB for a moment; on 4.0 the card
+  reached 9.3 of 10.1 GB at 2688 pixels. Windows then moves textures to the PC's memory.
+- **Done in Test 36:** the OpenXR depth picture is made only while `VR_PassDepthToRuntime` is on (off by default). Until
+  then three unused images took about 330 MB at 2688 pixels an eye, 500 MB at 3292 (`make_depth`, `WuWaPanelRelease.hpp`).
+- **To prove it:** `[WuWaMemory]` in the log, five seconds after each switch and while the card is full
+  (`WuWaMemoryWatch.hpp`). A slow game with 1 GB or more free means another cause.
+- **Help for players:** a lower `OpenXR_ResolutionScale` or SteamVR resolution.
+- **Left alone:** the HUD texture (about 14 MB) is replaced at a switch without giving the old one back by our code; the
+  long session shows no growth from it.
 
 **Periodic SteamVR stutter.**
 Needs the Native Stereo Fix on in 3.7; the 1 Oct SteamVR test was smooth.
@@ -538,6 +725,54 @@ Needs the Native Stereo Fix on in 3.7; the 1 Oct SteamVR test was smooth.
 
 UEVR's CVars panel exposes most of these. The game's own settings may override
 them.
+
+**Lit windows in the 4.0 desert town blink on and off from a distance.**
+**Fixed (Test 33; the owner saw it work in the headset on 23 Dec 2026)** (**Stop objects blinking on walls**, `WuWaStereo_SteadyObjects`, on by default, `WuWaViewDetail.hpp`).
+- **Seen:** Anna's trial map (`1_2_InstanceTree_Activity_Role_trials`, 23 Dec 2026), full VR and mono,
+  different windows in each eye, also with the camera still, worse almost side-on.
+- **Cause (tested in the running game):** hidden-object skipping, not overlapping surfaces as we first wrote. The
+  lit windows (`SM_Cbi_Win_*`) are separate models flush with the wall. The game runs with `r.HZBOcclusion` 0 (read at
+  start, before UEVR forces the same value), which tests each model's box against the full depth buffer; when the wall uses a simplified model it covers that box, so the
+  window counts as hidden in some frames and is not drawn. The flat game uses the same check, so it may blink there
+  too; not compared.
+- **Measured, camera 80 and 95 m away moving 9 cm steps** (window pixels that vanish in some step):
+  the game as it was 239 of 3397 (80, 95 and 120 m); `r.AllowOcclusionQueries 0` 19 of 2683; `r.HZBOcclusion 1` 19 of 2684. The
+  remaining 19 are the picture moving. Moving the windows 5 cm out did not help.
+- **The fix** holds `r.HZBOcclusion` at 1 with Native Stereo Fix, where each eye is its own view with its own
+  history, and gives the old value back otherwise. UEVR's reason for 0 was one eye using the other's history.
+- **Test 33 in the trial, hotel at 80, 95 and 110 m straight on:** with both fixes on, windows and signs stay in both
+  eyes, the same as never skipping. Off, a window and the HOTEL sign vanish in some frames, and from the start area
+  one window blinks in the right eye only. Changes left at 25 degrees are near scenery passing the moving camera: none with the camera still.
+  No object was missing at the edge of an eye after a 5 m sideways jump. In mono theatre the setting is held;
+  the windows there were not viewed.
+- **What did not help:** Native Stereo Fix off, near clip, instancing, GPU scene, anti-aliasing and
+  `r.StaticMeshLODDistanceScale` down to 0.1. Enlarging every test box (`r.ExpandAllOcclusionTestedBBoxesAmount`)
+  needed 20 cm on one building and over 60 cm on another. Test 32's patch, one model held at full detail, missed the rest.
+
+**Freecam stands still and double R3 does nothing, but walking and the VR menu work.**
+**Fixed from Test 34** (`WuWaPadFocus.hpp`).
+- **Cause:** another Windows window was in front. The game keeps taking the pad then (measured on the simulator: the
+  camera kept turning for as long as the stick was held), but the controls script stopped, so a freecam switched on in the
+  menu had no input.
+- **The fix:** the pad shortcuts follow the game: they run while its window is in front, or while the headset shows
+  the game (OpenXR session focused). Keys, mouse clicks and the screenshot shortcut still need the window in front.
+  Shortcuts of a directly read PlayStation pad also still need it.
+- **Checked on the simulator (Test 34):** with the headset focused and another window in front, double R3 enters and leaves
+  the freecam and both sticks fly it; also when the menu setting switches it on. Not focused: the shortcuts stay off.
+  Not checked on a real headset yet.
+- **When testing with uevr-mcp:** its pad presses fake the foreground window for the game only, so before this fix the
+  script ignored them unless the game was really in front.
+
+**Buildings, rocks and props turn simpler close to you.**
+**Works on the simulator (Test 33), headset check pending** (**Same detail distance as the flat game**, `WuWaStereo_FlatDetailDistance`, on by default, full VR only).
+- **Cause:** a model's detail level follows its size on the screen, `max(P00, P11) / 2 * radius / distance`. The flat
+  game shows 75 degrees across 16:9 (P11 2.32); the simulator's eye has 1.00. Everything counts as 2.3 times
+  smaller, so it switches 2.3 times closer.
+- **The fix** multiplies the game's own `r.StaticMeshLODDistanceScale` by that ratio (0.70 becomes 0.30 on the
+  simulator), follows the headset's real view and the game's quality setting, and restores the value on the screens.
+  The ground has its own fix (**Full ground detail**). Foliage and characters are not changed.
+- **Keep both on together:** with this one alone the windows blinked more (95 m: 9 of 9 frames, against 0 to 3 of 11 with both off).
+- **Cost of both fixes (Test 33, open world, simulator, 4 interleaved rounds):** 50.5 fps off, 48.5 on.
 
 **Far detail pops in too soon.**
 **Untested**, and every option costs performance:

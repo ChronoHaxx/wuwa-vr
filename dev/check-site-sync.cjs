@@ -36,7 +36,7 @@ try {
   }
   for (const item of ['dev/i18n', 'dev/site-content', 'docs', 'LICENSES', 'mod/localization/wuwa', 'mod/controls.json',
     'release/site-media.json', 'release/security-reports.json', 'CREDITS.md', 'SUPPORT.md', 'CONTRIBUTING.md', 'README.md',
-    'dev/site-status.json']) copy(item, file => !file.includes(path.sep + 'work'));
+    'dev/site-status.json']) copy(item, file => !path.relative(root, file).includes(path.sep + 'work'));
   for (const file of fs.readdirSync(__dirname)) if (/\.cjs$/.test(file)) copy('dev/' + file);
   execFileSync(process.execPath, [path.join(fixture, 'dev/build-site.cjs'), '--launcher-release'],
     {cwd: fixture, env: process.env, encoding: 'utf8', timeout: 120000, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe']});

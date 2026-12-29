@@ -77,6 +77,16 @@ function M.new(env)
         if type(values) ~= "table" or #values > cap then return nil end
         return values
     end
+    -- Indath, 28 Dec 2026 (Discord): on 4.0 some cutscenes stay fixed to the head. Only MOVIE is switched for, so a video
+    -- of another player is written to the log, once each, to know which ones these are.
+    local noted, notes = {}, 0
+    local function note_other(o)
+        if notes >= 20 or not env.log then return end
+        local name = o:get_full_name()
+        if noted[name] or bool_getter(o, "IsPlaying") ~= true then return end
+        noted[name], notes = true, notes + 1
+        env.log("WuWaCinema: a video of another player is playing, the view is not switched for it: " .. name)
+    end
     local function movie_signal()
         local list = objects(s.classes.movie, 16, "Class /Script/MediaAssets.MediaPlayer")
         if not list then return "unknown", "movie schema/index unavailable" end
@@ -86,6 +96,8 @@ function M.new(env)
                 and o:get_full_name() == MOVIE then
                 if target then return "unknown", "ambiguous movie asset" end
                 target = o
+            elseif valid(o) then
+                pcall(note_other, o)
             end
         end
         if not target then return "unknown", "movie asset not loaded" end

@@ -13,6 +13,7 @@
 #include "WuWaMotionTrace.hpp"
 #include "WuWaSelfPort.hpp"
 #include "WuWaLgui38.hpp"
+#include "WuWaLgui40.hpp"
 #include "Logging.hpp"
 #include <cmath>
 #include <intrin.h>
@@ -111,11 +112,18 @@ inline void record_invalid(State& s, std::atomic<uint64_t>& reason) noexcept {
 
 // Exact 3.8 UI ranges and layout coexist with the unchanged 3.7/self-port path. Another 3.8
 // build uses the same reviewed ranges through the 3.8 self-port (wuwa_self_port::build38()).
+// Game 4.0 has its own reviewed table (WuWaLgui40.hpp), and its own self-port for other 4.0 builds (build40()).
+inline bool ui_reviewed_40() { return wuwa_self_port::build40().family(); }
 inline const wuwa_lgui_38::Layout& ui_layout() {
+    if (ui_reviewed_40()) return wuwa_lgui_40::layout;
     return wuwa_lgui_38::layout(wuwa_self_port::build38());
 }
 inline uintptr_t ui_address(uint32_t reference) {
     const auto& live = wuwa_self_port::live();
+    const auto& build_40 = wuwa_self_port::build40();
+    if (const auto rva = wuwa_lgui_40::address(build_40, reference)) return live.base + *rva;
+    if (build_40.family() && wuwa_lgui_40::listed(reference))
+        throw std::runtime_error(fmt::format("game build {:x} (4.0) has no match for reviewed site {:x}", live.timestamp, reference));
     const auto& build = wuwa_self_port::build38();
     if (const auto rva = wuwa_lgui_38::address(build, reference)) return live.base + *rva;
     if (build.family() && wuwa_lgui_38::listed(reference))
@@ -124,12 +132,13 @@ inline uintptr_t ui_address(uint32_t reference) {
 }
 inline bool ui_range_matches(const compatibility::CodeRange& range) {
     const auto& live = wuwa_self_port::live();
-    const auto reviewed = wuwa_lgui_38::check(wuwa_self_port::build38(), range.rva, range.size, range.fingerprint,
-        [&](uint32_t rva, std::span<uint8_t> bytes) {
-            return uint64_t(rva) + bytes.size() <= live.image_size &&
-                checked::executable_site(live.base + rva, bytes.size(), GetModuleHandleW(nullptr)) &&
-                checked::guarded_copy(bytes.data(), reinterpret_cast<const void*>(live.base + rva), bytes.size());
-        });
+    const auto read = [&](uint32_t rva, std::span<uint8_t> bytes) {
+        return uint64_t(rva) + bytes.size() <= live.image_size &&
+            checked::executable_site(live.base + rva, bytes.size(), GetModuleHandleW(nullptr)) &&
+            checked::guarded_copy(bytes.data(), reinterpret_cast<const void*>(live.base + rva), bytes.size());
+    };
+    if (const auto reviewed = wuwa_lgui_40::check(wuwa_self_port::build40(), range.rva, range.size, range.fingerprint, read)) return *reviewed;
+    const auto reviewed = wuwa_lgui_38::check(wuwa_self_port::build38(), range.rva, range.size, range.fingerprint, read);
     return reviewed ? *reviewed : wuwa_self_port::range_matches({range.rva, range.size, range.fingerprint});
 }
 
@@ -143,7 +152,8 @@ template<size_t N> inline bool verify_code(const std::array<compatibility::CodeR
         } else {
             // The pre-self-port wording (qa/matrix.json known_off matches it), plus the live place when moved.
             const auto& live = wuwa_self_port::live();
-            const auto reviewed = wuwa_lgui_38::address(wuwa_self_port::build38(), range.rva);
+            const auto reviewed = ui_reviewed_40() ? wuwa_lgui_40::address(wuwa_self_port::build40(), range.rva) :
+                wuwa_lgui_38::address(wuwa_self_port::build38(), range.rva);
             const auto found = reviewed ? reviewed : wuwa_self_port::find_rva(uint32_t(range.rva));
             std::vector<uint8_t> bytes(range.size);
             const bool readable = found && range.size && uint64_t(*found) + range.size <= live.image_size &&
@@ -157,7 +167,7 @@ template<size_t N> inline bool verify_code(const std::array<compatibility::CodeR
         total_bytes += range.size;
     }
     spdlog::info("[WuWaLguiRedirect] code compatibility route={} matched={}/{} bytes={} build={}",
-        route, matched, ranges.size(), total_bytes, wuwa_self_port::build38_name());
+        route, matched, ranges.size(), total_bytes, wuwa_self_port::build_name());
     return matched == ranges.size();
 }
 
@@ -224,8 +234,8 @@ inline std::string describe_rejected(const RejectedDescription& value) {
 }
 
 inline nlohmann::json sample_view_gate(uintptr_t view) {
-    if (wuwa_self_port::build38().family())
-        return {{"unavailable", "3.8 world-label predicates have not been ported"}};
+    if (ui_reviewed_40() || wuwa_self_port::build38().family())
+        return {{"unavailable", "3.8 and 4.0 world-label predicates have not been ported"}};
     // Raw inputs to the shipped 0x3825870 eligibility helper, inspected in
     // _docs/lgui-menu-stage0-contract-2026-09-24.md. No predicate is bypassed
     // and no helper is called. Unknown reads stay unknown, never "false".
@@ -913,7 +923,10 @@ inline void install_viewport(State& s) noexcept {
         checked::require(verify_code(compatibility::viewport_code_ranges, "lgui-viewport"),
             "LGUI canvas code changed; full VR keeps the eye-shaped UI");
         // Callers are matched by return address in the running build; one not found counts as "other".
-        wuwa_lgui_viewport::set_live_returns([](uint32_t rva) { return wuwa_self_port::find_rva(rva).value_or(0); });
+        wuwa_lgui_viewport::set_live_returns([](uint32_t rva) {
+            if (const auto live = wuwa_lgui_40::address(wuwa_self_port::build40(), rva)) return *live;
+            return wuwa_self_port::find_rva(rva).value_or(0);
+        });
         std::array<uintptr_t, viewport_sites.size()> sites{};
         for (size_t i = 0; i < viewport_sites.size(); ++i) sites[i] = ui_address(uint32_t(viewport_sites[i].rva));
         constexpr std::array<safetyhook::MidHookFn, 5> callbacks{viewport_callback<0>, viewport_callback<1>,
@@ -997,7 +1010,9 @@ inline void tick(HMODULE backend, Provider provider) noexcept {
                 nt.OptionalHeader.SizeOfImage != 0, "Game identity mismatch");
             checked::require(verify_code(compatibility::code_ranges, "hud"), "Inspected LGUI/graph code changed; hooks remain disabled");
             constexpr std::array<uintptr_t, 4> sites{setup_rva, pass_rva, wrap_rva, register_rva};
-            for (size_t i = 0; i < sites.size(); ++i)
+            // On 4.0 the ranges above already cover all four functions, byte for byte; the
+            // signatures are the 3.7 bytes, found through the 3.7 self-port.
+            for (size_t i = 0; i < sites.size() && !ui_reviewed_40(); ++i)
                 checked::require(wuwa_self_port::code_matches(uint32_t(sites[i]), signatures[i]), "Engine signature mismatch");
             s.live.setup = ui_address(setup_rva);
             s.live.pass = ui_address(pass_rva);

@@ -1,5 +1,6 @@
 #define NOMINMAX
 #include "WuWaShortcutSheet.hpp"
+#include "WuWaShortcutKeys.hpp"
 #include "WuWaLocalization.hpp"
 #include "WuWaKeyboard.hpp"
 #include "WuWaBrand.hpp"
@@ -404,25 +405,39 @@ void l3_card(const Canvas& c, const CardState& st) {
         std::snprintf(text, sizeof(text), wuwa_l10n::translate("%+.0f cm").c_str(), st.story_nudge_cm);
         nudge = wuwa_l10n::visual(text);
     }
-    // VR controllers have no D-pad, so no full-animation row there.
-    const Row left[] = {
-        {"LT", N_("Portal window"), st.lt, st.portal ? N_("On") : nullptr, green},
-        {"LB", N_("HUD / mouse mode"), held(lb), st.mouse_mode ? N_("On") : nullptr, green},
-        {"View", N_("First person"), held(view), st.first_person ? N_("On") : nullptr, green},
-        {"Down", N_("First person: full animation"), held(dpad_down), nullptr, 0, !st.first_person},
+    // Each button's row says what is on it now (4.0.2, WuWaShortcutKeys.hpp); in that list's order.
+    const Row does[] = {
+        {"", N_("Recenter view"), false, nullptr, 0},
+        {"", N_("Show / hide game UI"), false, st.ui_hidden ? N_("Hidden") : nullptr, red},
+        {"", N_("HUD / mouse mode"), false, st.mouse_mode ? N_("On") : nullptr, green},
+        {"", N_("Game / fixed camera"), false, st.fixed_camera ? N_("Fixed") : nullptr, green},
+        {"", N_("Portal window"), false, st.portal ? N_("On") : nullptr, green},
+        {"", N_("Diorama (10\xC3\x97)"), false, st.diorama ? N_("On") : nullptr, green},
+        {"", N_("First person"), false, st.first_person ? N_("On") : nullptr, green},
+        {"", N_("Keep this card open"), false, st.pinned ? N_("Pinned") : nullptr, green},
+        {"", N_("First person: full animation"), false, nullptr, 0, !st.first_person},
     };
+    static_assert(std::size(does) == wuwa_shortcut_keys::pad.size());
+    const auto shortcuts = wuwa_shortcut_keys::in_use();
+    const auto row_of = [&](int button) {
+        static constexpr const char* tokens[]{"A", "B", "LB", "RB", "LT", "RT", "View", "Menu", "Down"};
+        const bool lit[]{held(button_a), held(button_b), held(lb), held(rb), st.lt, st.rt, held(view), held(menu), held(dpad_down)};
+        Row row = does[wuwa_shortcut_keys::shortcut_on(shortcuts, button)];
+        row.token = tokens[button];
+        row.lit = lit[button];
+        return row;
+    };
+    // VR controllers have no D-pad, so no row for it there.
+    const Row left[] = {row_of(4), row_of(2), row_of(6), row_of(8)};
     const Row right[] = {
-        {"RT", N_("Diorama (10\xC3\x97)"), st.rt, st.diorama ? N_("On") : nullptr, green},
-        {"RB", N_("Game / fixed camera"), held(rb), st.fixed_camera ? N_("Fixed") : nullptr, green},
-        {"Menu", N_("Keep this card open"), held(menu), st.pinned ? N_("Pinned") : nullptr, green},
+        row_of(5), row_of(3), row_of(7),
         // Y / X move the camera up and down in first person and the fixed camera, and along the shot in story
         // scenes on the game camera (the story camera nudge); both together reset it.
         {"YX", st.story_nudge ? N_("Story camera: nearer / back") : N_("Camera up / down"), held(button_x | button_y), nullptr, green,
             !camera_moves && !st.story_nudge,
             camera_moves || st.story_nudge ? N_("Both together: reset") : N_("Not in this camera"),
             nudge.empty() ? nullptr : nudge.c_str()},
-        {"B", N_("Show / hide game UI"), held(button_b), st.ui_hidden ? N_("Hidden") : nullptr, red},
-        {"A", N_("Recenter view"), held(button_a), nullptr, 0},
+        row_of(1), row_of(0),
         {"R3", N_("WuWa VR menu"), held(r3), nullptr, 0},
     };
     // The controller in the middle with L3 held; the rows either side, leaders to their buttons.
@@ -521,28 +536,36 @@ void keyboard_card(const Canvas& c, const CardState& st) {
     const char* eq_note = st.mouse_mode ? nullptr : st.story_nudge && !camera_moves ? N_("E + Q together: back to the game's spot")
         : camera_moves ? N_("E + Q together: back to default") : N_("Only in first person, the fixed camera and story scenes");
     const bool wheel_works = st.mouse_mode || st.fixed_camera;
+    // Each shortcut by the key it shipped with; shown with the one it has now (4.0.2).
+    const auto shortcuts = wuwa_shortcut_keys::in_use();
+    const auto key = [&](char shipped) {
+        static char names[128][2]{};
+        auto& name = names[static_cast<unsigned char>(shipped) & 127];
+        name[0] = wuwa_shortcut_keys::key_now(shortcuts, shipped);
+        return static_cast<const char*>(name);
+    };
     const KeyRow left[] = {
-        {"1", N_("Full VR / stereo screen"), held(Action::full_or_stereo), st.view == 1 ? N_("Stereo screen") : nullptr, green},
-        {"2", N_("Mono theatre"), held(Action::mono), st.view == 2 ? N_("On") : nullptr, green},
-        {"3", N_("Portal window"), held(Action::portal), st.portal ? N_("On") : nullptr, green},
-        {"4", N_("Diorama (10\xC3\x97)"), held(Action::diorama), st.diorama ? N_("On") : nullptr, green},
-        {"B", N_("Blur (depth of field)"), held(Action::blur), st.blur ? N_("Blur on") : N_("Blur off"), st.blur ? green : muted},
-        {"N", N_("Hide characters at your eyes"), held(Action::hide_near), st.hide_near ? N_("Hiding on") : N_("Hiding off"), st.hide_near ? green : muted},
-        {"H", N_("Show / hide game UI"), held(Action::ui), st.ui_hidden ? N_("Hidden") : nullptr, red},
-        {"R", N_("Recenter view"), held(Action::recenter)},
-        {"P", N_("Screenshot"), held(Action::screenshot)},
+        {key('1'), N_("Full VR / stereo screen"), held(Action::full_or_stereo), st.view == 1 ? N_("Stereo screen") : nullptr, green},
+        {key('2'), N_("Mono theatre"), held(Action::mono), st.view == 2 ? N_("On") : nullptr, green},
+        {key('3'), N_("Portal window"), held(Action::portal), st.portal ? N_("On") : nullptr, green},
+        {key('4'), N_("Diorama (10\xC3\x97)"), held(Action::diorama), st.diorama ? N_("On") : nullptr, green},
+        {key('B'), N_("Blur (depth of field)"), held(Action::blur), st.blur ? N_("Blur on") : N_("Blur off"), st.blur ? green : muted},
+        {key('N'), N_("Hide characters at your eyes"), held(Action::hide_near), st.hide_near ? N_("Hiding on") : N_("Hiding off"), st.hide_near ? green : muted},
+        {key('H'), N_("Show / hide game UI"), held(Action::ui), st.ui_hidden ? N_("Hidden") : nullptr, red},
+        {key('R'), N_("Recenter view"), held(Action::recenter)},
+        {key('P'), N_("Screenshot"), held(Action::screenshot)},
     };
     const KeyRow right[] = {
-        {"F", N_("First person"), held(Action::first_person), st.first_person ? N_("On") : nullptr, green},
-        {"T", N_("Game / fixed camera"), held(Action::fixed_camera), st.fixed_camera ? N_("Fixed") : nullptr, green},
-        {"C", N_("Freecam"), held(Action::freecam), st.freecam ? N_("On") : nullptr, green},
-        {"G", N_("First person: full animation"), held(Action::animation), nullptr, 0, !st.first_person},
+        {key('F'), N_("First person"), held(Action::first_person), st.first_person ? N_("On") : nullptr, green},
+        {key('T'), N_("Game / fixed camera"), held(Action::fixed_camera), st.fixed_camera ? N_("Fixed") : nullptr, green},
+        {key('C'), N_("Freecam"), held(Action::freecam), st.freecam ? N_("On") : nullptr, green},
+        {key('G'), N_("First person: full animation"), held(Action::animation), nullptr, 0, !st.first_person},
         {"E/Q", eq_label, up || down, nullptr, green, !camera_moves && !st.story_nudge && !st.mouse_mode, eq_note,
             nudge.empty() ? nullptr : nudge.c_str()},
         {"Wheel", st.mouse_mode ? N_("HUD nearer / farther") : N_("Fixed camera closer / farther"), st.wheel_lit, nullptr, 0,
             !wheel_works, wheel_works ? nullptr : N_("In the fixed camera and HUD / mouse mode")},
-        {"M", N_("HUD / mouse mode"), held(Action::adjust), st.mouse_mode ? N_("On") : nullptr, green},
-        {"K", N_("Keep this card open"), held(Action::pin_card), st.pinned ? N_("Pinned") : nullptr, green},
+        {key('M'), N_("HUD / mouse mode"), held(Action::adjust), st.mouse_mode ? N_("On") : nullptr, green},
+        {key('K'), N_("Keep this card open"), held(Action::pin_card), st.pinned ? N_("Pinned") : nullptr, green},
     };
     constexpr float column_w = 730.0f, top = 132.0f, step = 72.0f;
     // Views and the screen on one side, cameras and the card on the other (mirrored right to left).
@@ -735,16 +758,19 @@ void draw_hidden_ui_warning(ImDrawList* draw, ImVec2 size, ImFont* font, bool sh
         draw->PopClipRect();
         return;
     }
+    const auto shortcuts = wuwa_shortcut_keys::in_use();
     draw->AddRectFilled(c.at(100, 230), c.at(1500, 670), IM_COL32(68, 8, 12, 250), 28 * c.s);
     draw->AddRect(c.at(100, 230), c.at(1500, 670), IM_COL32(255, 65, 72, 255), 28 * c.s, 0, 5 * c.s);
     centered(c, size, 269, 84, IM_COL32(255, 90, 96, 255), "GAME UI IS HIDDEN");
     centered(c, size, 373, 39, IM_COL32(255, 235, 236, 255), "Show UI to see this menu");
     if (shortcut_available && keyboard) {
         centered_key(c, size, 454, 52, IM_COL32(255, 255, 255, 255), "%s + H  =  SHOW UI");
-        centered_key(c, size, 523, 28, IM_COL32(255, 206, 210, 255), "Hold %s, then press H.");
+        // The same in words, while it is the shipped key; the line above always names the one in use.
+        if (wuwa_shortcut_keys::key_now(shortcuts, 'H') == 'H') centered_key(c, size, 523, 28, IM_COL32(255, 206, 210, 255), "Hold %s, then press H.");
     } else {
         centered(c, size, 454, 52, IM_COL32(255, 255, 255, 255), shortcut_available ? "L3 + B  =  SHOW UI" : "INSERT  =  WUWA VR MENU");
-        centered(c, size, 523, 28, IM_COL32(255, 206, 210, 255), shortcut_available ? "L3 means click and hold the left stick, then press B." : "Then Home > Game UI");
+        if (!shortcut_available) centered(c, size, 523, 28, IM_COL32(255, 206, 210, 255), "Then Home > Game UI");
+        else if (wuwa_shortcut_keys::button_now(shortcuts, 1) == 1) centered(c, size, 523, 28, IM_COL32(255, 206, 210, 255), "L3 means click and hold the left stick, then press B.");
     }
     centered(c, size, 601, 26, IM_COL32(255, 206, 210, 255), shortcut_available ? "Or: WuWa VR menu (L3 + R3 or Insert) > Home > Game UI" : "Polar shortcuts are disabled or bypassed.");
     draw->PopClipRect();
@@ -775,10 +801,10 @@ void draw_mouse_mode_warning(ImDrawList* draw, ImVec2 size, ImFont* font, bool a
     centered(c, size, top + 15, 43, IM_COL32(255, 208, 99, 255), "HUD / MOUSE MODE ON");
     if (adjustment && keyboard) {
         centered_key(c, size, top + 70, 36, IM_COL32(255, 255, 255, 255), "%s + M  =  RETURN TO GAME CONTROLS");
-        centered(c, size, top + 124, 27, IM_COL32(245, 224, 181, 255), "Or: WuWa VR menu > Interface > HUD / mouse mode: Off");
+        centered(c, size, top + 124, 27, IM_COL32(245, 224, 181, 255), "Or: WuWa VR menu > HUD > More settings > HUD / mouse mode: Off");
     } else {
-        centered(c, size, top + 70, 36, IM_COL32(255, 255, 255, 255), adjustment ? "L3 + LB  =  RETURN TO GAME CONTROLS" : "WuWa VR menu > Interface > HUD / mouse mode: Off");
-        centered(c, size, top + 124, 27, IM_COL32(245, 224, 181, 255), adjustment ? "Click left stick + left bumper, then release all controls." : "Activated automatically in this menu: cursor only. L3 + R3 opens the WuWa VR menu.");
+        centered(c, size, top + 70, 36, IM_COL32(255, 255, 255, 255), adjustment ? "L3 + LB  =  RETURN TO GAME CONTROLS" : "WuWa VR menu > HUD > More settings > HUD / mouse mode: Off");
+        centered(c, size, top + 124, 27, IM_COL32(245, 224, 181, 255), adjustment ? (wuwa_shortcut_keys::button_now(wuwa_shortcut_keys::in_use(), 2) == 2 ? "Click left stick + left bumper, then release all controls." : "L3 + LB, release") : "Activated automatically in this menu: cursor only. L3 + R3 opens the WuWa VR menu.");
     }
     draw->PopClipRect();
 }

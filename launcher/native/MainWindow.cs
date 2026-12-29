@@ -16,7 +16,7 @@ using Microsoft.Win32;
 
 namespace WuWaVR.Manager
 {
-    public sealed class MainWindow : Window
+    public sealed partial class MainWindow : Window
     {
         PackageStore store;
         readonly LauncherBridge bridge;
@@ -109,7 +109,7 @@ namespace WuWaVR.Manager
         // The last action that failed, by the row it belongs to (-1: the launch, in the hero),
         // until the next action starts.
         string pendingActionKey, previewHint; int failedRow = -2; string failedMessage = "";
-        Border heroCard; Button heroHelp;
+        Border heroCard; Button heroHelp, heroControls;
         Border launcherUpdateBar;
         TextBlock launcherUpdateBarText;
         // The one-screen layout (3 Nov 2026): a hero with the launch, three status rows, and the
@@ -649,8 +649,10 @@ namespace WuWaVR.Manager
                     throw new InvalidOperationException(text["gameMultiple"]);
                 if (risk.IsChecked != true) throw new InvalidOperationException(text["riskAccept"]);
                 if (!await OfferUpdateBeforeLaunch(c)) return;
+                string settings = await ChooseSettingsBeforeLaunch(c);
+                if (settings == null) { operationText.Text = text["notChanged"]; return; }
                 await bridge.Post("/api/settings", new { riskAcknowledged = true }, c);
-                await SubmitJob("/api/launch", new { id = CurrentBuild() }, c);
+                await SubmitJob("/api/launch", settings == "" ? (object)new { id = CurrentBuild() } : new { id = CurrentBuild(), settings }, c);
             }, true);
             // The launch lives in the hero card (Setup); the footer keeps what both pages share:
             // progress, the operation line with Cancel, details and the links.
@@ -672,10 +674,11 @@ namespace WuWaVR.Manager
             feedbackPanel = new Expander { Header = text["details"], Content = details, Foreground = muted, Visibility = Visibility.Collapsed };
             footer.Children.Add(feedbackPanel);
             footer.Children.Add(new Border { Height = 1, Background = line, Margin = new Thickness(0, 8, 0, 0) });
-            // Guide and controls live on the website (in the player's language), not in the app.
+            // The guide lives on the website (in the player's language), not in the app. The Controls page is built from the
+            // mod's own lists, so it cannot fall behind either (ControlsPage.cs).
             var website = Action("website", c => { Open(WebsiteUrl()); operationText.Text = text["browserOpened"]; return Task.CompletedTask; });
             StyleFooter(website);
-            var footnotes = Wrap(PageLink("troubleshooting", true), website, FooterLink("support", "https://ko-fi.com/chronohax"));
+            var footnotes = Wrap(PageLink("controls", false, true), PageLink("troubleshooting", true), website, FooterLink("support", "https://ko-fi.com/chronohax"));
             var footerRow = new DockPanel { Margin = new Thickness(0, 6, 0, 0) };
             DockPanel.SetDock(launcherVersion, Dock.Right); footerRow.Children.Add(launcherVersion); footerRow.Children.Add(footnotes);
             footer.Children.Add(footerRow); DockPanel.SetDock(footer, Dock.Bottom); outer.Children.Add(footer);
@@ -686,7 +689,8 @@ namespace WuWaVR.Manager
             // regression coverage. The public surface opens full web tools instead.
             Recording();
             troubleshootingPage = Page(Help());
-            pageHost.Content = troubleshootingVisible ? troubleshootingPage : setupPage;
+            controlsPage = null; controlsPage = Page(Controls());
+            pageHost.Content = controlsVisible ? controlsPage : troubleshootingVisible ? troubleshootingPage : setupPage;
             outer.Children.Add(pageHost);
             if (rebuilding)
             {
@@ -736,7 +740,7 @@ namespace WuWaVR.Manager
             {
                 backdropArt = new Image { Source = art, Height = 420, Stretch = Stretch.Uniform, IsHitTestVisible = false,
                     HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 52),
-                    FlowDirection = FlowDirection.LeftToRight, Visibility = troubleshootingVisible ? Visibility.Collapsed : Visibility.Visible };
+                    FlowDirection = FlowDirection.LeftToRight, Visibility = troubleshootingVisible || controlsVisible ? Visibility.Collapsed : Visibility.Visible };
                 RenderOptions.SetBitmapScalingMode(backdropArt, BitmapScalingMode.HighQuality);
                 sky.Children.Add(backdropArt);
             }
@@ -776,17 +780,20 @@ namespace WuWaVR.Manager
         void StyleFooter(Button button)
         { button.Background = Brushes.Transparent; button.Foreground = muted; button.FontSize = 11;
             button.Padding = new Thickness(4, 3, 4, 3); button.Margin = new Thickness(0, 0, 12, 0); }
-        Button PageLink(string key, bool troubleshooting)
+        Button PageLink(string key, bool troubleshooting, bool controls = false, string tag = null)
         {
-            var button = new Button { Content = text[key], Tag = key, Cursor = System.Windows.Input.Cursors.Hand };
-            StyleFooter(button); button.Click += (s, e) => ShowPage(troubleshooting); actions.Add(button); return button;
+            var button = new Button { Content = text[key], Tag = tag ?? key, Cursor = System.Windows.Input.Cursors.Hand };
+            StyleFooter(button); button.Click += (s, e) => ShowPage(troubleshooting, controls); actions.Add(button);
+            if (key == "backToSetup") button.HorizontalAlignment = HorizontalAlignment.Left;
+            return button;
         }
-        void ShowPage(bool troubleshooting)
+        void ShowPage(bool troubleshooting, bool controls = false)
         {
-            troubleshootingVisible = troubleshooting;
-            if (pageHost != null) pageHost.Content = troubleshooting ? troubleshootingPage : setupPage;
-            if (backdropArt != null) backdropArt.Visibility = troubleshooting ? Visibility.Collapsed : Visibility.Visible;
-            if (!troubleshooting) Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(FitBackdrop));
+            troubleshootingVisible = troubleshooting; controlsVisible = controls;
+            if (pageHost != null) pageHost.Content = controls ? controlsPage : troubleshooting ? troubleshootingPage : setupPage;
+            if (backdropArt != null) backdropArt.Visibility = troubleshooting || controls ? Visibility.Collapsed : Visibility.Visible;
+            if (controls) ListControls();
+            if (!troubleshooting && !controls) Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(FitBackdrop));
         }
         ScrollViewer Page(UIElement body)
         { return new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
@@ -937,7 +944,11 @@ namespace WuWaVR.Manager
             heroHelp = Action("getHelp", c => { ShowPage(true); return Task.CompletedTask; });
             heroHelp.Padding = new Thickness(16, 12, 16, 12); heroHelp.Margin = new Thickness(0); heroHelp.Visibility = Visibility.Collapsed;
             DockPanel.SetDock(heroHelp, Dock.Left);
-            launchRow.Children.Add(launchButton); launchRow.Children.Add(playFlatButton); launchRow.Children.Add(heroHelp);
+            // The shortcuts at hand before every launch; it makes room for the way to the fixes.
+            heroControls = PageLink("controls", false, true, "heroControls");
+            heroControls.Padding = new Thickness(18, 12, 18, 12); heroControls.Margin = new Thickness(0); heroControls.FontSize = 14;
+            heroControls.Background = Color("#1B2444"); heroControls.Foreground = foreground; DockPanel.SetDock(heroControls, Dock.Left);
+            launchRow.Children.Add(launchButton); launchRow.Children.Add(playFlatButton); launchRow.Children.Add(heroHelp); launchRow.Children.Add(heroControls);
             var hero = new StackPanel(); hero.Children.Add(heroTitle); hero.Children.Add(launchState); hero.Children.Add(PhaseChips());
             hero.Children.Add(consentNotice); hero.Children.Add(launchRow);
             heroCard = new Border { Background = card, BorderBrush = line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12),
@@ -1549,6 +1560,8 @@ namespace WuWaVR.Manager
         // A message box would label its buttons in the Windows language, not the app's.
         Func<string, int> choiceOverride = null;
         int Choose(string key, string first, string second, params object[] args)
+        { return Ask(key, String.Format(text[key], args), text["launchOfferNote"], first, second); }
+        int Ask(string key, string message, string note, string first, string second)
         {
             if (choiceOverride != null) return choiceOverride(key);
             int result = -1;
@@ -1557,8 +1570,8 @@ namespace WuWaVR.Manager
                 FontFamily = FontFamily, FontSize = FontSize };
             dialog.Resources.Add(typeof(Button), ButtonStyle());
             var body = new StackPanel { Margin = new Thickness(22, 18, 22, 14), MaxWidth = 480 };
-            body.Children.Add(Label(String.Format(text[key], args), 14));
-            body.Children.Add(Label(text["launchOfferNote"], 12, muted));
+            body.Children.Add(Label(message, 14));
+            body.Children.Add(Label(note, 12, muted));
             Func<string, int, bool, Button> option = (label, value, primary) =>
             {
                 var button = new Button { Content = label, Padding = new Thickness(14, 9, 14, 9), Margin = new Thickness(0, 10, 8, 0), IsDefault = primary,
@@ -1585,13 +1598,16 @@ namespace WuWaVR.Manager
                 if (answer < 0) { launchOffers.Remove("app " + app); operationText.Text = text["notChanged"]; return false; }
                 if (answer > 0) { await UpdateLauncherNow(c); return false; }
             }
-            // The same rule as the automatic install: public packages only, the same
-            // game version, and never a version already installed (going back is a choice).
-            var newer = AutoPackageUpdate();
+            // Public packages, or the next test of a test app; never a version already installed (going back is a
+            // choice). One made for another game version is offered too, and says so: after a
+            // big game update the old package starts a broken VR view without a word.
+            var newer = WaitingPackage();
             if (newer != null && launchOffers.Add(newer.id))
             {
                 string current = store.Selected.release.DisplayLabel;
-                int answer = Choose("launchPackageUpdate", text["launchUpdateFirst"], String.Format(text["launchCurrent"], current), newer.DisplayLabel, current);
+                bool sameGame = newer.gameVersion == store.Selected.release.gameVersion;
+                int answer = Choose(sameGame ? "launchPackageUpdate" : "launchPackageUpdateGame", text["launchUpdateFirst"], String.Format(text["launchCurrent"], current),
+                    newer.DisplayLabel, current, newer.gameVersion, store.Selected.release.gameVersion);
                 if (answer < 0) { launchOffers.Remove(newer.id); operationText.Text = text["notChanged"]; return false; }
                 if (answer > 0)
                 {
@@ -1603,6 +1619,36 @@ namespace WuWaVR.Manager
                 }
             }
             return true;
+        }
+        // A launch that changes the version, when the player has two sets of settings to go on with: after going back a
+        // version, or after an uninstall. The helper finds both and puts the one it suggests first; the player decides.
+        // Returns the answer for the launch, "" when there is nothing to ask, null when this click should not launch.
+        string settingsQuestion = "";
+        async Task<string> ChooseSettingsBeforeLaunch(CancellationToken c)
+        {
+            if (!Json.Flag(status, "settingsChoice") || (Json.Flag(status, "selectionMatches") && Json.Text(status, "selected") == CurrentBuild())) return "";
+            Dictionary<string, object> reply;
+            try { reply = await bridge.Post("/api/settings-choice", new { id = CurrentBuild() }, c); }
+            // Never in the way of a launch: unasked, the suggested settings are used and the others stay on offer.
+            catch (Exception e) when (e is InvalidOperationException || e is IOException || e is TimeoutException || e is System.Net.Http.HttpRequestException) { return ""; }
+            object value; reply.TryGetValue("options", out value);
+            var options = (value as System.Collections.IEnumerable ?? new object[0]).OfType<Dictionary<string, object>>().ToArray();
+            if (options.Length != 2) return "";
+            var names = options.Select(o => text[Json.Text(o, "key") == "current" ? "settingsInUse" : Json.Text(o, "key") == "saved" ? "settingsSaved" : "settingsDefault"]).ToArray();
+            settingsQuestion = String.Format(text["settingsChoice"], store.Selected.release.DisplayLabel) + Environment.NewLine +
+                String.Concat(options.Select((o, i) => SettingsDetail(names[i], o)));
+            int answer = Ask("settingsChoice", settingsQuestion, text["settingsChoiceNote"], names[0], names[1]);
+            return answer < 0 ? null : Json.Text(options[answer == 1 ? 0 : 1], "key");
+        }
+        string SettingsDetail(string name, Dictionary<string, object> option)
+        {
+            if (Json.Text(option, "key") == "supplied") return "";
+            string build = Json.Text(option, "build");
+            var known = store.State.installed.Select(i => i.release).Concat(catalog.releases).FirstOrDefault(r => r.buildId == build);
+            string from = known != null ? known.DisplayLabel : Json.Text(option, "name") != "" ? Json.Text(option, "name") : build;
+            DateTimeOffset changed;
+            return Environment.NewLine + (DateTimeOffset.TryParse(Json.Text(option, "changedAt"), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out changed)
+                ? String.Format(text["settingsDetail"], name, from, changed.ToLocalTime().ToString("g", Culture())) : name + ": " + from);
         }
         Release SelectedRelease() { return releases.SelectedItem as Release ?? catalog.releases[0]; }
         string CurrentBuild() { return store.Selected.release.buildId; }
@@ -1724,9 +1770,14 @@ namespace WuWaVR.Manager
         // going back is a choice the player made.
         Release AutoPackageUpdate()
         {
-            if (store.Selected == null || store.Selected.release.channel != "beta") return null;
+            var newer = WaitingPackage();
+            return newer != null && newer.channel == "beta" && newer.gameVersion == store.Selected.release.gameVersion ? newer : null;
+        }
+        // The newest public package a player of a public package has not installed yet, or the next test of a test app.
+        Release WaitingPackage()
+        {
             var newer = NewerPackage();
-            if (newer == null || newer.gameVersion != store.Selected.release.gameVersion) return null;
+            if (newer == null || (newer.channel == "beta" && store.Selected.release.channel != "beta")) return null;
             return store.State.installed.Any(i => i.release.id == newer.id) ? null : newer;
         }
         async Task AutoUpdatePackage()
@@ -1771,18 +1822,27 @@ namespace WuWaVR.Manager
             if (store.Selected == null) return null;
             DateTimeOffset installedDate;
             if (!DateTimeOffset.TryParse(store.Selected.release.published ?? store.Selected.release.created, out installedDate)) return null;
+            // A test app comes with its own test packages (only the bundled list can hold any). It leads through them in
+            // order: the button and Launch in VR name the next test, instead of a public version.
+            var test = catalog.releases.Where(r => r.channel == "candidate" && r.id != store.Selected.release.id)
+                .Where(r => { DateTimeOffset date; return DateTimeOffset.TryParse(r.created, out date) && date > installedDate; })
+                .OrderBy(r => DateTimeOffset.Parse(r.created)).FirstOrDefault();
+            if (test != null) return test;
             return catalog.releases.Where(r => r.channel == "beta" && r.id != store.Selected.release.id)
                 .Where(r => { DateTimeOffset date; return DateTimeOffset.TryParse(r.published, out date) && date > installedDate; })
                 .OrderByDescending(r => DateTimeOffset.Parse(r.published)).FirstOrDefault();
         }
         async Task UpdateCatalog(CancellationToken c, bool quiet = false)
         {
-            string chosen = SelectedRelease().id;
+            string chosen = SelectedRelease().id, first = catalog.releases[0].id;
             try { catalog = RepoClient.KeepBundledCandidates(await repo.FetchCatalog(c), RepoClient.BundledCatalog()); catalogKey = "catalogOnline"; }
             catch (OperationCanceledException) when (quiet) { return; }
             catch (Exception e) when (!(e is OperationCanceledException)) { catalogKey = "catalogOffline"; if (!quiet) { details.Text = e.Message; lastNativeError = e.ToString(); } }
             if (closing) return;
             if (quiet) chosen = SelectedRelease().id;
+            // Nothing installed and nobody picked a version: follow the current list. An old
+            // installer otherwise keeps offering the mod it was built with, for an older game.
+            if (store.Selected == null && chosen == first) chosen = catalog.releases[0].id;
             releases.Items.Clear(); foreach (var release in catalog.releases) releases.Items.Add(release);
             if (store.Selected != null && !releases.Items.Cast<Release>().Any(r => r.id == store.Selected.release.id)) releases.Items.Add(store.Selected.release);
             releases.SelectedItem = releases.Items.Cast<Release>().FirstOrDefault(r => r.id == chosen) ??
@@ -1889,10 +1949,13 @@ namespace WuWaVR.Manager
         {
             try { return LauncherUninstall.ReadActiveRuntimes(); } catch (Exception) { return null; }
         }
+        CultureInfo Culture()
+        {
+            try { return CultureInfo.GetCultureInfo(text.Language); } catch (CultureNotFoundException) { return CultureInfo.InvariantCulture; }
+        }
         string SizeText(long bytes)
         {
-            CultureInfo culture;
-            try { culture = CultureInfo.GetCultureInfo(text.Language); } catch (CultureNotFoundException) { culture = CultureInfo.InvariantCulture; }
+            var culture = Culture();
             return bytes >= 1L << 30 ? String.Format(text["sizeGB"], (bytes / (double)(1L << 30)).ToString("0.0", culture))
                 : String.Format(text["sizeMB"], Math.Max(1L, bytes >> 20).ToString(culture));
         }
@@ -2045,6 +2108,7 @@ namespace WuWaVR.Manager
                 gameReady && connectionReady && runtimeBlock == null && !SteamChoiceNeedsPackage() ? "heroReady" : "heroSetup"];
             heroCard.BorderBrush = launchFailed || workerStalled ? danger : anyProblem ? dangerLine : line;
             heroHelp.Visibility = launchFailed ? Visibility.Visible : Visibility.Collapsed;
+            heroControls.Visibility = launchFailed ? Visibility.Collapsed : Visibility.Visible;
             // The chips stay after a failed or cancelled launch, showing the step it stopped at.
             int stoppedStep = workerFailed || workerCancelled ? LauncherPresentation.StoppedStep(launch) : launchFailed ? 0 : -1;
             int litStep = workerRunning || launchJob ? LauncherPresentation.LaunchStep(phase) : stoppedStep >= 0 ? stoppedStep : -2;
@@ -2069,7 +2133,7 @@ namespace WuWaVR.Manager
             {
                 string key = button.Tag as string, reason = null;
                 if (key == "controllerRefresh" || key == "controllerCopy") continue;
-                if (key == "troubleshooting" || key == "backToSetup" || key == "processRecoveryOpen") { button.IsEnabled = !closing; continue; }
+                if (key == "troubleshooting" || key == "backToSetup" || key == "controls" || key == "controlsBack" || key == "heroControls" || key == "processRecoveryOpen") { button.IsEnabled = !closing; continue; }
                 if (key == "useHeadset" || key == "useSimulator")
                 {
                     bool current = connectionReady && (key == "useHeadset" ? !simulator && Json.Flag(xr, "canHeadset") : Json.Flag(xr, "isBundledSimulator"));
@@ -2119,6 +2183,7 @@ namespace WuWaVR.Manager
             }
             UpdateControllerCheck();
             UpdateProcessRecovery();
+            UpdateControls();
             foreach (var choice in new[] { releases, installed, source, fps, size, purpose, gameLocations }) choice.IsEnabled = operation == null && !running;
             if (recordSound != null) recordSound.IsEnabled = operation == null && !running;
             if (recordMic != null) { recordMic.IsEnabled = operation == null && !running; recordMicVolume.IsEnabled = recordMic.IsEnabled && recordMic.SelectedIndex > 0; }
@@ -2191,6 +2256,7 @@ namespace WuWaVR.Manager
             if (fixture.ContainsKey("failedRow")) { failedRow = int.Parse(Json.Text(fixture, "failedRow")); failedMessage = Json.Text(fixture, "failedMessage"); }
             if (!String.IsNullOrEmpty(Json.Text(fixture, "details"))) { details.Text = Json.Text(fixture, "details"); feedbackPanel.IsExpanded = true; }
             if (Json.Flag(fixture, "troubleshooting")) ShowPage(true);
+            if (fixture.ContainsKey("controls")) { controlsTab = Json.Text(fixture, "controls"); controlsSearch.Text = Json.Text(fixture, "controlsQuery"); ShowPage(false, true); }
             if (Json.Flag(fixture, "moreOptions")) { morePanel.IsExpanded = true; advancedPanel.IsExpanded = true; }
             ShowStatus();
         }

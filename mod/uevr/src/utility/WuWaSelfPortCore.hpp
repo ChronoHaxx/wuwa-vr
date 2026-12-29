@@ -25,6 +25,7 @@
 
 #include "WuWaSelfPortTable.hpp"
 #include "WuWaSelfPortTable38.hpp"
+#include "WuWaSelfPortTable40.hpp"
 
 namespace wuwa_self_port {
 namespace table = wuwa_self_port_table;
@@ -47,6 +48,9 @@ inline constexpr TableView reference_table{table::reference_timestamp, table::po
 namespace table38 = wuwa_self_port_table_38;
 inline constexpr TableView reviewed38_table{table38::reference_timestamp, table38::pool, table38::windows, table38::sites,
     table38::refs, table38::ranges, table38::fields, table38::twin_span};
+namespace table40 = wuwa_self_port_table_40;
+inline constexpr TableView reviewed40_table{table40::reference_timestamp, table40::pool, table40::windows, table40::sites,
+    table40::refs, table40::ranges, table40::fields, table40::twin_span};
 
 // What the matcher needs from an image: its readable spans and a bounded copy.
 struct Memory {

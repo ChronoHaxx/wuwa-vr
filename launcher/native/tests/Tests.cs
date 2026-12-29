@@ -129,7 +129,7 @@ class Tests
             unchanged();
         });
     }
-    sealed class FixtureHttp : HttpMessageHandler
+    internal sealed class FixtureHttp : HttpMessageHandler
     {
         readonly byte[] bytes;
         readonly bool ignoreRange, truncate, badRange;
@@ -1195,6 +1195,34 @@ class Tests
                 Assert(reopened.Selected.folder == first.folder, "retained version could not be restored");
             });
             Test("rollback survives restarting installer", () => { store.Select(first); Assert(new PackageStore(store.Root).Selected.folder == first.folder, "rollback not persisted"); });
+            Test("the list of installed versions keeps a newer launcher's fields and survives a damaged file", () =>
+            {
+                string file = Path.Combine(store.Root, "manager.json"), good = File.ReadAllText(file);
+                var newer = Json.Read<Dictionary<string, object>>(good);
+                newer["textSize"] = "large"; ((Dictionary<string, object>)((System.Collections.ArrayList)newer["installed"])[1])["note"] = "second";
+                File.WriteAllText(file, Json.Write(newer));
+                var older = new PackageStore(store.Root); older.State.language = "de"; older.Save();
+                var after = Json.Read<Dictionary<string, object>>(File.ReadAllText(file));
+                var items = (System.Collections.ArrayList)after["installed"];
+                Assert(Json.Text(after, "language") == "de" && Json.Text(after, "textSize") == "large" && items.Count == 2 &&
+                    Json.Text((Dictionary<string, object>)items[1], "note") == "second" && !((Dictionary<string, object>)items[0]).ContainsKey("note"), "an older launcher dropped a newer one's fields");
+                string saved = File.ReadAllText(file);
+                foreach (string damage in new[] { "", saved.Substring(0, saved.Length / 2), new string('\0', 400), "[]", null })
+                {
+                    foreach (string old in Directory.GetFiles(store.Root, "manager.damaged-*.json")) File.Delete(old);
+                    if (damage == null) File.Delete(file); else File.WriteAllText(file, damage);
+                    var opened = new PackageStore(store.Root);
+                    Assert(opened.State.installed.Count == 2 && opened.State.language == "de" && opened.State.selected == older.State.selected, "a damaged list of versions was not brought back: " + damage);
+                    Assert(File.ReadAllText(file) == saved, "the list was not repaired");
+                    var copies = Directory.GetFiles(store.Root, "manager.damaged-*.json");
+                    Assert(damage == null ? copies.Length == 0 : copies.Length == 1 && File.ReadAllText(copies[0]) == damage, "no copy of the damaged list was kept");
+                }
+                File.Delete(file + ".bak"); File.WriteAllText(file, saved.Substring(0, 50));
+                try { new PackageStore(store.Root); throw new Exception("an unreadable list without a spare was taken for empty"); } catch (InvalidDataException) { }
+                Assert(File.ReadAllText(file) == saved.Substring(0, 50), "an unreadable list was replaced");
+                File.WriteAllText(file, good);
+                foreach (string old in Directory.GetFiles(store.Root, "manager.damaged-*.json")) File.Delete(old);
+            });
             Test("locked uninstall restores already moved files and keeps selection", () =>
             {
                 using (var held = new FileStream(Path.Combine(store.Folder(second), "app/dev/wuwa_player.py"), FileMode.Open, FileAccess.Read, FileShare.None))

@@ -8,7 +8,8 @@ text a player can see. dev/i18n/README.md describes the workflow.
 
   * the VR mod: every string shown in the headset or the settings window, and
     the website's controls card, in all ten catalogs (dev/i18n/mod_strings.py);
-  * the player guide on the website (dev/build-guide.cjs --check);
+  * the player guide on the website (dev/build-guide.cjs --check), and that the
+    options it names are called that on the screen (dev/i18n/guide_names.py);
   * the website, README and docs pointers match their sources: one rebuild in a
     temporary copy, compared file by file (dev/check-site-sync.cjs; needs Node);
   * the launcher app's own text (launcher/native/check-locales.py);
@@ -33,8 +34,10 @@ NODE = shutil.which('node') or 'node'
 CHECKS = [
     ('VR mod and controls card', [sys.executable, 'dev/i18n/mod_strings.py', 'check']),
     ('Player guide', [NODE, 'dev/build-guide.cjs', '--check']),
+    ('Names in the player guide', [sys.executable, 'dev/i18n/guide_names.py']),
     ('Website, README and docs in sync', [NODE, 'dev/check-site-sync.cjs']),
     ('Launcher app', [sys.executable, 'launcher/native/check-locales.py']),
+    ('Controls page of the launcher', [sys.executable, 'dev/launcher-controls.py', '--check']),
 ]
 WEB_TOOL = ROOT / 'launcher/localization/launcher'
 SNAPSHOT = ROOT / 'dev/i18n/english-snapshot.json'

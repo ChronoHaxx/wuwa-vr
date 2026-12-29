@@ -93,5 +93,5 @@ Proposed events:
 ## Decision
 
 - [x] 0 only  - [ ] A  - [ ] B  - [ ] A and B
-- Claude, delegated by Hazimi ("do them all for me"), 23 Nov 2026, following the recommendation above.
-  A and B stay open: either needs Hazimi's own go-ahead before any launcher code changes.
+- Claude, delegated by the owner, 23 Nov 2026, following the recommendation above.
+  A and B stay open: either needs the owner's own go-ahead before any launcher code changes.

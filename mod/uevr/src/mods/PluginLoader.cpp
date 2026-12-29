@@ -1412,13 +1412,25 @@ void set_mod_value(const char* key, const char* value) {
         return;
     }
 
+    std::string name{key}, text{value};
+    // "key=value" that lasts for a while, as the menu HUD: what is saved stays the player's own (WuWaAutoSave.hpp).
+    const bool for_a_while = name == wuwa_auto_save::temporary_key;
+    if (for_a_while) {
+        const auto at = text.find('=');
+        if (at == std::string::npos) return;
+        name = text.substr(0, at);
+        text.erase(0, at + 1);
+    }
+
     auto& mods = g_framework->get_mods()->get_mods();
 
     for (auto& mod : mods) {
-        auto value_entry = mod->get_value(key);
+        auto value_entry = mod->get_value(name);
 
         if (value_entry != nullptr) {
-            value_entry->set(value);
+            const auto set = [&] { value_entry->set(text); };
+            if (for_a_while) wuwa_auto_save::temporary().hold(name, [&] { return value_entry->get(); }, set);
+            else wuwa_auto_save::temporary().write(name, set);
             break;
         }
     }
@@ -1433,6 +1445,14 @@ void get_mod_value(const char* key, char* out_value, unsigned int max_size) {
         const std::string_view value = VR::get()->is_diorama_enabled() ? "true" : "false";
         const auto size = std::min<size_t>(value.size(), max_size - 1);
         memcpy(out_value, value.data(), size);
+        out_value[size] = '\0';
+        return;
+    }
+
+    // Tells a script that this plugin takes values for a while (set_mod_value).
+    if (std::string_view{key} == wuwa_auto_save::temporary_key) {
+        const auto size = std::min<size_t>(1, max_size - 1);
+        memcpy(out_value, "1", size);
         out_value[size] = '\0';
         return;
     }

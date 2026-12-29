@@ -1,0 +1,669 @@
+{
+ "pad": [
+  {
+   "key": "WuWaControls_PadRecenter",
+   "name": "Recentrer la vue",
+   "help": "Oriente la vue vers l'avant depuis votre position actuelle.",
+   "standard": 0
+  },
+  {
+   "key": "WuWaControls_PadGameUi",
+   "name": "Afficher / masquer l’interface",
+   "help": "Masque le HUD et les menus du jeu pour une vue dégagée, puis les fait revenir.",
+   "standard": 1
+  },
+  {
+   "key": "WuWaControls_PadMouseMode",
+   "name": "Mode HUD / souris",
+   "help": "Déplace le HUD, ou pointe dans les menus du jeu comme une souris.",
+   "standard": 2
+  },
+  {
+   "key": "WuWaControls_PadFixedCamera",
+   "name": "Caméra du jeu / fixe",
+   "help": "La caméra fixe reste derrière vous et ne tourne pas toute seule.",
+   "standard": 3
+  },
+  {
+   "key": "WuWaControls_PadPortal",
+   "name": "Fenêtre du portail",
+   "help": "Affiche le jeu dans une fenêtre devant vous au lieu de tout autour.",
+   "standard": 4
+  },
+  {
+   "key": "WuWaControls_PadDiorama",
+   "name": "Diorama (10×)",
+   "help": "Le monde devient une miniature devant vous.",
+   "standard": 5
+  },
+  {
+   "key": "WuWaControls_PadFirstPerson",
+   "name": "Première personne",
+   "help": "Vous voyez par les yeux de votre personnage.",
+   "standard": 6
+  },
+  {
+   "key": "WuWaControls_PadPinCard",
+   "name": "Garder la carte des commandes ouverte",
+   "help": "La carte des commandes reste affichée sans rien maintenir.",
+   "standard": 7
+  },
+  {
+   "key": "WuWaControls_PadAnimation",
+   "name": "Première personne : animation complète",
+   "help": "En première personne, votre vue suit chaque pas et chaque rotation de votre personnage.",
+   "standard": 8
+  }
+ ],
+ "keyboard": [
+  {
+   "key": "WuWaControls_KeyStereo",
+   "name": "VR complète / écran stéréo",
+   "help": "Passe du monde tout autour de vous à un grand écran 3D, et inversement.",
+   "standard": 0
+  },
+  {
+   "key": "WuWaControls_KeyMono",
+   "name": "Cinéma mono",
+   "help": "Un grand écran plat, le plus reposant pour les yeux. La même touche permet de revenir.",
+   "standard": 1
+  },
+  {
+   "key": "WuWaControls_KeyPortal",
+   "name": "Fenêtre du portail",
+   "help": "Affiche le jeu dans une fenêtre devant vous au lieu de tout autour.",
+   "standard": 2
+  },
+  {
+   "key": "WuWaControls_KeyDiorama",
+   "name": "Diorama (10×)",
+   "help": "Le monde devient une miniature devant vous.",
+   "standard": 3
+  },
+  {
+   "key": "WuWaControls_KeyBlur",
+   "name": "Flou (profondeur de champ)",
+   "help": "Le flou d'arrière-plan du jeu, activé ou non.",
+   "standard": 10
+  },
+  {
+   "key": "WuWaControls_KeyHideNear",
+   "name": "Masquer les personnages devant vos yeux",
+   "help": "Masque quiconque se trouve juste à l'endroit de vos yeux.",
+   "standard": 20
+  },
+  {
+   "key": "WuWaControls_KeyGameUi",
+   "name": "Afficher / masquer l’interface",
+   "help": "Masque le HUD et les menus du jeu pour une vue dégagée, puis les fait revenir.",
+   "standard": 14
+  },
+  {
+   "key": "WuWaControls_KeyRecenter",
+   "name": "Recentrer la vue",
+   "help": "Oriente la vue vers l'avant depuis votre position actuelle.",
+   "standard": 23
+  },
+  {
+   "key": "WuWaControls_KeyFirstPerson",
+   "name": "Première personne",
+   "help": "Vous voyez par les yeux de votre personnage.",
+   "standard": 12
+  },
+  {
+   "key": "WuWaControls_KeyFixedCamera",
+   "name": "Caméra du jeu / fixe",
+   "help": "La caméra fixe reste derrière vous et ne tourne pas toute seule.",
+   "standard": 24
+  },
+  {
+   "key": "WuWaControls_KeyFreecam",
+   "name": "Caméra libre",
+   "help": "Fait voler la caméra loin de votre personnage.",
+   "standard": 11
+  },
+  {
+   "key": "WuWaControls_KeyAnimation",
+   "name": "Première personne : animation complète",
+   "help": "En première personne, votre vue suit chaque pas et chaque rotation de votre personnage.",
+   "standard": 13
+  },
+  {
+   "key": "WuWaControls_KeyMouseMode",
+   "name": "Mode HUD / souris",
+   "help": "Déplace le HUD, ou pointe dans les menus du jeu comme une souris.",
+   "standard": 19
+  },
+  {
+   "key": "WuWaControls_KeyPinCard",
+   "name": "Garder la carte des commandes ouverte",
+   "help": "La carte des commandes reste affichée sans rien maintenir.",
+   "standard": 17
+  },
+  {
+   "key": "WuWaControls_KeyScreenshot",
+   "name": "Capture d'écran",
+   "help": "Prend une capture Windows de la fenêtre du jeu.",
+   "standard": 22
+  }
+ ],
+ "keys": "1234567890BCFGHIJKLMNOPRTUVXYZ",
+ "buttons": [
+  "A / ✕",
+  "B / ○",
+  "LB / L1",
+  "RB / R1",
+  "LT / L2",
+  "RT / R2",
+  "View / Create",
+  "Menu / Options",
+  "Croix bas"
+ ],
+ "vrKey": "Touche VR",
+ "vrKeys": [
+  "Désactivé",
+  "Touche à gauche du 1",
+  "Ctrl droit"
+ ],
+ "fixed": [
+  {
+   "device": "pad",
+   "title": "",
+   "rows": [
+    {
+     "keys": "L3 + Y / X",
+     "does": "Caméra haut / bas",
+     "when": ""
+    },
+    {
+     "keys": "L3 + Y / X",
+     "does": "Caméra d'histoire : plus près / reculer",
+     "when": ""
+    },
+    {
+     "keys": "L3 + Y + X",
+     "does": "Y + X ensemble : valeur par défaut",
+     "when": ""
+    },
+    {
+     "keys": "L3 + R3",
+     "does": "Menu WuWa VR",
+     "when": ""
+    },
+    {
+     "keys": "Cliquer deux fois R3",
+     "does": "Caméra libre",
+     "when": ""
+    },
+    {
+     "keys": "Cliquer deux fois L3",
+     "does": "Capture d'écran",
+     "when": ""
+    }
+   ]
+  },
+  {
+   "device": "pad",
+   "title": "MAINTENIR LT + RT",
+   "rows": [
+    {
+     "keys": "LT + RT → R3",
+     "does": "Clic : VR complète / écran stéréo",
+     "when": ""
+    },
+    {
+     "keys": "LT + RT → R3 0,8 s",
+     "does": "Maintenir : cinéma mono oui / non",
+     "when": ""
+    },
+    {
+     "keys": "LT + RT → L3",
+     "does": "Clic : flou oui / non",
+     "when": ""
+    },
+    {
+     "keys": "LT + RT → L3 0,8 s",
+     "does": "Écran stéréo oui / non (maintenir 0,8 s)",
+     "when": ""
+    },
+    {
+     "keys": "LT + RT → Y",
+     "does": "Appuyer : masquer les personnages devant vos yeux",
+     "when": ""
+    }
+   ]
+  },
+  {
+   "device": "pad",
+   "title": "CAMÉRAS",
+   "rows": [
+    {
+     "keys": "LB + LT / RT",
+     "does": "Fixe : éloigner / rapprocher",
+     "when": ""
+    },
+    {
+     "keys": "Maintenir RB",
+     "does": "Pleine vitesse avec « Marcher par défaut »",
+     "when": ""
+    },
+    {
+     "keys": "Stick gauche / droit",
+     "does": "Caméra libre : bouger / regarder",
+     "when": "Caméra libre"
+    },
+    {
+     "keys": "LT / LB",
+     "does": "Caméra libre : monter / descendre",
+     "when": "Caméra libre"
+    },
+    {
+     "keys": "RT / double RT",
+     "does": "Caméra libre : accélérer / turbo",
+     "when": "Caméra libre"
+    }
+   ]
+  },
+  {
+   "device": "pad",
+   "title": "MENUS ET HUD",
+   "rows": [
+    {
+     "keys": "LB + R3",
+     "does": "V une fois ; maintenir 0,8 s pour la roue Tab",
+     "when": ""
+    },
+    {
+     "keys": "Stick gauche",
+     "does": "Déplacer le curseur",
+     "when": "Mode HUD / souris"
+    },
+    {
+     "keys": "A / B",
+     "does": "Cliquer / retour",
+     "when": "Mode HUD / souris"
+    },
+    {
+     "keys": "X + stick gauche",
+     "does": "Défiler",
+     "when": "Mode HUD / souris"
+    },
+    {
+     "keys": "Croix directionnelle",
+     "does": "Déplacer la carte",
+     "when": "Mode HUD / souris"
+    },
+    {
+     "keys": "LT / RT",
+     "does": "HUD plus près / loin",
+     "when": "Mode HUD / souris"
+    },
+    {
+     "keys": "LB / RB",
+     "does": "HUD en bas / haut",
+     "when": "Mode HUD / souris"
+    }
+   ]
+  },
+  {
+   "device": "pad",
+   "title": "MENU WUWA VR",
+   "rows": [
+    {
+     "keys": "L3 + R3",
+     "does": "Ouvrir / fermer le menu WuWa VR",
+     "when": ""
+    },
+    {
+     "keys": "Croix / A / B",
+     "does": "Naviguer / activer / retour",
+     "when": "Menu WuWa VR"
+    },
+    {
+     "keys": "LB / RB",
+     "does": "Changer de page",
+     "when": "Menu WuWa VR"
+    },
+    {
+     "keys": "Y",
+     "does": "Déplacer le menu",
+     "when": "Menu WuWa VR"
+    }
+   ]
+  },
+  {
+   "device": "keyboard",
+   "title": "",
+   "rows": [
+    {
+     "keys": "Touche VR",
+     "does": "Maintenez la touche à gauche du 1, puis appuyez sur une touche",
+     "when": ""
+    },
+    {
+     "keys": "Touche VR + E / Q",
+     "does": "Caméra haut / bas",
+     "when": ""
+    },
+    {
+     "keys": "Touche VR + E + Q",
+     "does": "E + Q ensemble : valeur par défaut",
+     "when": ""
+    },
+    {
+     "keys": "Touche VR + Molette",
+     "does": "Caméra fixe plus près / loin",
+     "when": ""
+    },
+    {
+     "keys": "Inser",
+     "does": "Ouvrir / fermer le menu WuWa VR",
+     "when": ""
+    },
+    {
+     "keys": "W A S D / Souris",
+     "does": "Caméra libre : bouger / regarder",
+     "when": "Caméra libre"
+    },
+    {
+     "keys": "Espace / Ctrl",
+     "does": "Caméra libre : monter / descendre",
+     "when": "Caméra libre"
+    },
+    {
+     "keys": "Maj / Appuyer deux fois sur Maj",
+     "does": "Caméra libre : accélérer / turbo",
+     "when": "Caméra libre"
+    }
+   ]
+  }
+ ],
+ "first": [
+  {
+   "page": "Vues",
+   "name": "Mode de vue",
+   "help": "VR complète : le jeu tout autour de vous. Écran stéréo : un grand écran 3D, pour les menus et les scènes qui rendent mal en VR complète. Cinéma mono : un écran plat, la même image dans les deux yeux."
+  },
+  {
+   "page": "Caméra",
+   "name": "Recentrer la vue",
+   "help": "Oriente la vue vers l'avant depuis votre position actuelle, comme L3 + A : le portail aussi, et votre position assise si « L3 + A réinitialise aussi la position » est activé (page Caméra)."
+  },
+  {
+   "page": "Caméra",
+   "name": "Lisser les rotations de caméra",
+   "help": "Lisse les rotations gauche / droite de la caméra du jeu, pour adoucir les mouvements rapides."
+  },
+  {
+   "page": "HUD",
+   "name": "Taille du HUD",
+   "help": "La taille d’affichage du HUD et des menus du jeu."
+  },
+  {
+   "page": "Vues",
+   "name": "Résolution de rendu",
+   "help": "Pixels par œil comparés à ce que demande votre casque. Une valeur plus basse est plus fluide en VR complète. Cela change après un moment."
+  },
+  {
+   "page": "Caméra",
+   "name": "Échelle du monde",
+   "help": "La taille ressentie du monde. Au-dessus de 1, le monde est plus petit et vous paraissez plus grand ; en dessous de 1, c’est l’inverse. Le diorama utilise sa propre échelle et ne touche pas à ce réglage."
+  }
+ ],
+ "topics": [
+  {
+   "title": "Mes yeux ne voient pas pareil",
+   "about": "Quelque chose n'apparaît que dans un œil, clignote ou diffère d'un œil à l'autre.",
+   "intro": "Essayez-les de haut en bas. Chacun agit tout de suite, vous voyez donc la différence aussitôt.",
+   "settings": [
+    {
+     "page": "Vues",
+     "name": "Rafraîchir l'éclairage lointain maintenant",
+     "help": "Reconstruit maintenant l'éclairage lointain pour les deux yeux. À utiliser quand des collines ou des bâtiments au loin paraissent plus sombres dans un œil que dans l'autre. L'image se fige un instant."
+    },
+    {
+     "page": "Vues",
+     "name": "Mêmes détails lointains dans les deux yeux",
+     "help": "Les arbres et objets lointains changent de détail ensemble dans les deux yeux. Recommandé."
+    },
+    {
+     "page": "Vues",
+     "name": "Pour les deux yeux",
+     "help": "Le jeu génère un œil à partir d'une caméra par défaut simple, cet œil ne récupère donc pas les réglages de caméra de la prise de vue. « Flou seul » copie uniquement la profondeur de champ ; « Tous les effets de caméra » copie également la correction colorimétrique, le vignettage, l'exposition, etc."
+    },
+    {
+     "page": "Vues",
+     "name": "Correction des reflets",
+     "help": "Sols miroirs et eau. Activé : chaque œil reçoit le reflet depuis sa propre position, qui s'aligne donc avec ce qui se trouve dessus. Désactivé : la vue unique du jeu. Recommandé."
+    },
+    {
+     "page": "Vues",
+     "name": "Correction des rayons de lumière",
+     "help": "Rayons de lumière dans les ciels d'orage. Activé : chaque œil les dessine depuis sa propre vue, ils restent donc sur les nuages. Désactivé : la vue unique du jeu."
+    },
+    {
+     "page": "Vues",
+     "name": "Empêcher les objets de clignoter sur les murs",
+     "help": "Les fenêtres, enseignes et autres objets plaqués contre un mur peuvent clignoter de loin. Ceci utilise la vérification plus soigneuse du jeu pour ce qui est caché, afin qu'ils restent visibles. Recommandé."
+    }
+   ]
+  },
+  {
+   "title": "Le HUD ou un menu est bizarre",
+   "about": "Écrasé, trop petit, trop loin ou dans le passage.",
+   "intro": "Essayez-les de haut en bas. Chacun agit tout de suite, vous voyez donc la différence aussitôt.",
+   "settings": [
+    {
+     "page": "HUD",
+     "name": "Disposition de l'interface 16:9",
+     "help": "Activé : la VR complète dispose le HUD et les menus comme le jeu normal (16:9) : icônes rondes, images de l'histoire entières, et la souris touche ce qu'elle vise. Désactivé : la disposition plus haute de 1.2.2, où le Terminal tient sur une page et le reflet du sol de l'écran des personnages reste à jour, mais les icônes paraissent plus plates (forme du HUD) et la souris peut manquer sa cible."
+    },
+    {
+     "page": "HUD",
+     "name": "Forme du HUD (VR complète)",
+     "help": "En VR complète, le jeu dispose son HUD pour un écran 4:3, qui paraît alors écrasé ; 1,33 corrige cela. Augmentez-le si les icônes rondes paraissent encore ovales. L’écran stéréo et le cinéma mono conservent toujours la forme propre du jeu."
+    },
+    {
+     "page": "HUD",
+     "name": "Taille du HUD",
+     "help": "La taille d’affichage du HUD et des menus du jeu."
+    },
+    {
+     "page": "HUD",
+     "name": "Distance du HUD",
+     "help": "À quelle distance se trouve le HUD. Sa profondeur stéréo suit cette distance."
+    },
+    {
+     "page": "HUD",
+     "name": "Le HUD suit votre tête",
+     "help": "Activé : le HUD reste devant vos yeux. Désactivé : il reste fixe dans le monde et vous le regardez."
+    },
+    {
+     "page": "HUD",
+     "name": "Actualiser la disposition du HUD",
+     "help": "Demande au jeu de recalculer la disposition de son HUD. Essayez si le HUD semble étiré ou coupé après un changement de vue."
+    }
+   ]
+  },
+  {
+   "title": "Les scènes narratives sont bizarres",
+   "about": "Visages trop près ou trop loin, quelqu'un devant vous ou bandes noires.",
+   "intro": "Essayez-les de haut en bas. Chacun agit tout de suite, vous voyez donc la différence aussitôt.",
+   "settings": [
+    {
+     "page": "Vues",
+     "name": "Masquer les bandes noires en VR complète",
+     "help": "Quand le Cutscene Mode du jeu est en letterbox, des bandes noires couvrent le monde au-dessus et au-dessous des scènes d'histoire. En VR complète, elles sont masquées ; les écrans stéréo et mono les gardent. Recommandé."
+    },
+    {
+     "page": "Caméra",
+     "name": "Fidélité des gros plans",
+     "help": "Les plans de dialogue utilisent un téléobjectif que la vue grand angle de votre casque ne peut pas rendre : les personnages paraissent petits et lointains. Ce réglage vous rapproche, plan par plan, pour qu'ils conservent cette part de leur taille 2D. À 0, vous restez à la position de la caméra du jeu ; à 100, vous correspondez au plan 2D ; au-delà de 100, vous vous rapprochez encore. Caméra du jeu en VR complète uniquement."
+    },
+    {
+     "page": "Caméra",
+     "name": "Masquer les personnages devant vos yeux",
+     "help": "Dans les gros plans de l'histoire, un personnage collé à vos yeux mais hors du plan à plat (la VR montre davantage autour) est masqué entièrement tant qu'il s'y trouve. Ceux que montre le plan à plat restent."
+    },
+    {
+     "page": "HUD",
+     "name": "Taille du HUD",
+     "help": "La taille d’affichage du HUD et des menus du jeu."
+    },
+    {
+     "page": "Vues",
+     "name": "Vue des scènes narratives",
+     "help": "Ce que le basculement automatique affiche pendant les scènes narratives et les conversations. « Garder la vue actuelle » laisse la VR complète, l'écran stéréo ou le mono tels que vous les avez."
+    },
+    {
+     "page": "Vues",
+     "name": "Écran cinématique automatique",
+     "help": "Passe sur un écran pendant une vidéo narrative (cinéma mono) ou une image de l'histoire, puis revient à la vue que vous aviez. Les scènes narratives gardent votre vue, sauf si « Vue des scènes narratives » en décide autrement."
+    }
+   ]
+  },
+  {
+   "title": "C'est lent ou flou",
+   "about": "L'image saccade ou paraît floue. Le premier réglage échange l'un contre l'autre.",
+   "intro": "Essayez-les de haut en bas. Le premier affiche vos images par seconde pendant que vous le changez.",
+   "settings": [
+    {
+     "page": "Vues",
+     "name": "Résolution de rendu",
+     "help": "Pixels par œil comparés à ce que demande votre casque. Une valeur plus basse est plus fluide en VR complète. Cela change après un moment."
+    },
+    {
+     "page": "Vues",
+     "name": "Flou d'arrière-plan",
+     "help": "Flou d'arrière-plan de la vue 2D, en VR complète et sur l'écran stéréo. En VR complète, le flou est mis à l'échelle pour les lentilles plus larges du casque et la mise au point suit « Fidélité des gros plans »."
+    },
+    {
+     "page": "Vues",
+     "name": "Mode de vue",
+     "help": "VR complète : le jeu tout autour de vous. Écran stéréo : un grand écran 3D, pour les menus et les scènes qui rendent mal en VR complète. Cinéma mono : un écran plat, la même image dans les deux yeux."
+    },
+    {
+     "page": "Vues",
+     "name": "Même distance de détail que le jeu normal",
+     "help": "Le large champ de vision de la VR fait passer bâtiments, rochers et objets à des modèles plus simples environ deux fois plus près de vous. Ceci remet ce passage là où il est dans le jeu normal. VR complète uniquement. Désactivez-le si une zone chargée devient lente."
+    },
+    {
+     "page": "Vues",
+     "name": "Occlusion ambiante",
+     "help": "Des ombres de contact douces dans les coins et sous les objets. Activée par défaut. Elle garde le réglage du jeu et rend les deux yeux avec une vue symétrique, pour que les rochers, les collines et les toits soient ombrés de la même façon dans chaque œil ; l'image est un peu moins nette. Désactivée, c'est un peu plus rapide."
+    },
+    {
+     "page": "Vues",
+     "name": "Écrans plus rapides, une image de retard",
+     "help": "Augmente la fréquence d'images sur l'écran stéréo et le cinéma mono : chaque image s'affiche une image plus tard, la carte graphique ne l'attend donc jamais. L'image répond au stick un peu plus tard ; pas vos mouvements de tête. Expérimental."
+    }
+   ]
+  },
+  {
+   "title": "Ma position ou ma taille cloche",
+   "about": "Regardez de nouveau vers l'avant, montez ou baissez votre point de vue, ou changez la taille apparente du monde.",
+   "intro": "Essayez-les de haut en bas. Chacun agit tout de suite, vous voyez donc la différence aussitôt.",
+   "settings": [
+    {
+     "page": "Caméra",
+     "name": "Recentrer la vue",
+     "help": "Oriente la vue vers l'avant depuis votre position actuelle, comme L3 + A : le portail aussi, et votre position assise si « L3 + A réinitialise aussi la position » est activé (page Caméra)."
+    },
+    {
+     "page": "Caméra",
+     "name": "Réinitialiser le décalage de caméra",
+     "help": "Remet les trois décalages à 0, soit la position native de la caméra du jeu."
+    },
+    {
+     "page": "Caméra",
+     "name": "Haut / bas",
+     "help": "Déplace votre point de vue vers le haut ou le bas par rapport à la caméra du jeu."
+    },
+    {
+     "page": "Caméra",
+     "name": "Avant / arrière",
+     "help": "Déplace votre point de vue vers l’avant depuis la caméra du jeu. Avancer rapproche les gros plans de dialogue, plus près du cadrage de la vue 2D. S’applique aussi en jeu normal."
+    },
+    {
+     "page": "Caméra",
+     "name": "Échelle du monde",
+     "help": "La taille ressentie du monde. Au-dessus de 1, le monde est plus petit et vous paraissez plus grand ; en dessous de 1, c’est l’inverse. Le diorama utilise sa propre échelle et ne touche pas à ce réglage."
+    },
+    {
+     "page": "Caméra",
+     "name": "L3 + A réinitialise aussi la position",
+     "help": "Le recentrage avec L3 + A replace également votre position assise au centre."
+    }
+   ]
+  },
+  {
+   "title": "Mes commandes ne marchent pas",
+   "about": "Le jeu ignore la manette, les touches ou la souris.",
+   "intro": "Appuyez d'abord une fois sur Alt : après un changement de fenêtre, le jeu peut manquer des paires de boutons comme LB + Y. Essayez ensuite ceux-ci de haut en bas.",
+   "settings": [
+    {
+     "page": "HUD",
+     "name": "Mode HUD / souris",
+     "help": "La manette déplace la souris (A clique, B revient) et place le HUD (LT / RT distance, LB / RB hauteur) ; le jeu ne reçoit pas la manette pendant ce temps. Désactivé à chaque lancement."
+    },
+    {
+     "page": "Commandes",
+     "name": "Manettes VR",
+     "help": "Utilisez les manettes VR comme une manette Xbox pour marcher et admirer le paysage."
+    },
+    {
+     "page": "Commandes",
+     "name": "Partage avec Xbox / tapis roulant",
+     "help": "Les deux à la fois : les boutons se combinent et chaque stick suit celui qui est le plus poussé, donc la marche sur tapis roulant continue pendant que vous regardez autour de vous en VR. Le dernier utilisé l'emporte : l'autre attend que vous l'utilisiez. VR uniquement : la manette Xbox est ignorée tant que les manettes VR sont actives."
+    },
+    {
+     "page": "Commandes",
+     "name": "Emplacement manette",
+     "help": "L'emplacement de manette Xbox que partagent les manettes VR. Automatique utilise celui qui a une manette, comme la manette virtuelle d'un tapis roulant."
+    },
+    {
+     "page": "Commandes",
+     "name": "Garder la souris dans la fenêtre du jeu",
+     "help": "Activé : tant que le jeu est au premier plan, la souris s'arrête aux bords de la fenêtre, comme dans le jeu normal, et ne peut pas glisser vers un autre écran. Alt-Tab la libère. Désactivé : la souris se déplace librement entre les écrans."
+    },
+    {
+     "page": "Commandes",
+     "name": "Touche VR",
+     "help": "La touche que vous maintenez pour les raccourcis. La touche à gauche du 1 est ` sur les claviers américains et britanniques (^ en allemand, ² en français) ; elle n’atteint jamais le jeu."
+    }
+   ]
+  },
+  {
+   "title": "J'ai la nausée",
+   "about": "Une caméra qui tourne et s'incline plus doucement, un horizon droit ou l'écran stéréo, plus calme.",
+   "intro": "Essayez-les de haut en bas. Chacun agit tout de suite, vous voyez donc la différence aussitôt.",
+   "settings": [
+    {
+     "page": "Caméra",
+     "name": "Garder l'horizon droit",
+     "help": "Ignore l’inclinaison haut / bas de la caméra du jeu, ainsi seule votre tête regarde vers le haut et le bas (inclinaison découplée). Plus stable, à essayer dans les zones à gravité inversée comme Avinoleum."
+    },
+    {
+     "page": "Caméra",
+     "name": "Lisser les rotations de caméra",
+     "help": "Lisse les rotations gauche / droite de la caméra du jeu, pour adoucir les mouvements rapides."
+    },
+    {
+     "page": "Caméra",
+     "name": "Lisser l'inclinaison de caméra",
+     "help": "Lisse l'inclinaison haut / bas de la caméra du jeu."
+    },
+    {
+     "page": "Caméra",
+     "name": "Inclinaison de la caméra du jeu dans les scènes narratives et les ultimes",
+     "help": "Quand l'horizon est gardé droit, les scènes narratives, les dialogues et les ultimes gardent l'inclinaison haut / bas de la caméra du jeu, pour que ces plans restent cadrés comme le jeu les a conçus. Désactivé : l'horizon y reste droit aussi."
+    },
+    {
+     "page": "Vues",
+     "name": "Mode de vue",
+     "help": "VR complète : le jeu tout autour de vous. Écran stéréo : un grand écran 3D, pour les menus et les scènes qui rendent mal en VR complète. Cinéma mono : un écran plat, la même image dans les deux yeux."
+    }
+   ]
+  }
+ ]
+}

@@ -32,12 +32,20 @@ constexpr auto ENGINE_SRC_COLOR = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE
 
 namespace vrmod {
 vr::EVRCompositorError D3D12Component::on_frame(VR* vr) {
+    // First: what follows may free descriptor heaps and textures (a new scene or HUD size), and a panel picture kept
+    // back by the last frame may still be drawing with them.
+    m_openxr.release_held_panels();
+
     const auto is_2d_screen = vr->is_using_2d_screen();
     const auto is_mono_theatre = vr->is_using_mono_theatre();
     const int presentation_mode = is_mono_theatre ? 2 : is_2d_screen ? 1 : 0;
     // Track presentation separately from texture dimensions: switching stereo
     // screen <-> mono does not resize either one.
     const bool presentation_changed = m_last_presentation_mode != presentation_mode;
+    if (m_openxr.retry_ms != 0 && GetTickCount64() >= m_openxr.retry_ms) {
+        m_openxr.retry_ms = 0;
+        m_force_reset = true;
+    }
     if (m_force_reset || m_last_afr_state != vr->is_using_afr() || presentation_changed) {
         if (!setup()) {
             SPDLOG_ERROR_EVERY_N_SEC(1, "[D3D12 VR] Could not set up, trying again next frame");
@@ -46,9 +54,12 @@ vr::EVRCompositorError D3D12Component::on_frame(VR* vr) {
         }
 
         if (presentation_changed) {
+            m_memory_watch.switched(GetTickCount64());
             // A prior HUD/stereo image is not a valid first mono image. Keep
             // the layer hidden until copy() successfully releases a new image.
             std::scoped_lock lock{m_openxr.mtx};
+            m_openxr.forget_panels();
+            if (wuwa_test::is_wuwa()) m_curtain.close(GetTickCount64());
             for (const auto index : {runtimes::OpenXR::SwapchainIndex::UI, runtimes::OpenXR::SwapchainIndex::UI_RIGHT}) {
                 const auto it = m_openxr.contexts.find(static_cast<uint32_t>(index));
                 if (it != m_openxr.contexts.end()) it->second.ever_acquired = false;
@@ -57,6 +68,8 @@ vr::EVRCompositorError D3D12Component::on_frame(VR* vr) {
         m_last_presentation_mode = presentation_mode;
         m_last_afr_state = vr->is_using_afr();
     }
+
+    watch_memory(vr);
 
     auto& hook = g_framework->get_d3d12_hook();
 
@@ -333,19 +346,6 @@ vr::EVRCompositorError D3D12Component::on_frame(VR* vr) {
         m_game_ui_tex.reset(); // Probably fixes non-resident errors.
     }
 
-    // A view switch lays the HUD out again over a few frames, and on those frames the UID can sit outside its
-    // box: the 25 Oct recordings show it on the first black frame after stereo screen -> full VR. While the
-    // boxes are wanted, the whole HUD is masked for a moment after a switch or a HUD resize.
-    {
-        const auto ui_desc = m_game_ui_tex.texture ? m_game_ui_tex.texture->GetDesc() : D3D12_RESOURCE_DESC{};
-        const auto ui_size = (uint64_t{ui_desc.Width} << 32) | ui_desc.Height;
-        if (is_2d_screen != m_privacy_was_2d_screen || ui_size != m_privacy_ui_size) {
-            m_privacy_hold_until = GetTickCount64() + 400;
-        }
-        m_privacy_was_2d_screen = is_2d_screen;
-        m_privacy_ui_size = ui_size;
-    }
-
     const float clear_color[] = { 0.0f, 0.0f, 0.0f, 0.0f };
     // In both screen modes the panel is the game picture: hiding the HUD (L3 + B)
     // leaves the HUD out of it. Before 1.2.2 the stereo screen dropped its panels
@@ -368,20 +368,6 @@ vr::EVRCompositorError D3D12Component::on_frame(VR* vr) {
         }
         if (ui_should_invert_alpha && m_game_ui_tex.texture.Get() != nullptr && m_game_ui_tex.srv_heap != nullptr) {
             d3d12::render_srv_to_rtv(m_ui_batch_alpha_invert.get(), commands.cmd_list.Get(), m_game_ui_tex, m_game_ui_tex, std::nullopt, ENGINE_SRC_COLOR, ENGINE_SRC_COLOR);
-        }
-
-        // Mask after alpha conversion, before any spectator/portal/runtime copy.
-        // Opaque alpha is essential: a transparent black clear would reveal IDs.
-        if (m_game_ui_tex.texture && m_game_ui_tex.rtv_heap) {
-            const auto desc=m_game_ui_tex.texture->GetDesc();
-            const auto masks=vr->get_wuwa_controls().privacy_rectangles(static_cast<int32_t>(desc.Width),static_cast<int32_t>(desc.Height));
-            D3D12_RECT rects[2]{}; UINT count{};
-            for (const auto& r : masks) if (r.valid()) rects[count++]={r.left,r.top,r.right,r.bottom};
-            if (count) {
-                const float black[]{0.0f,0.0f,0.0f,1.0f};
-                if (GetTickCount64() < m_privacy_hold_until) commands.clear_rtv(m_game_ui_tex,black,ENGINE_SRC_COLOR);
-                else commands.clear_rtv(m_game_ui_tex,black,ENGINE_SRC_COLOR,count,rects);
-            }
         }
 
         draw_spectator_view(commands.cmd_list.Get(), is_right_eye_frame);
@@ -494,6 +480,7 @@ vr::EVRCompositorError D3D12Component::on_frame(VR* vr) {
             m_mono_openvr_ready = true;
         }
     } else if (runtime->is_openxr() && runtime->ready() && vr->m_openxr->frame_began) {
+        m_openxr.begin_panels(is_2d_screen || is_mono_theatre, is_mono_theatre, is_afr, m_curtain.settling != 0);
         if (is_right_eye_frame) {
             if (is_mono_theatre) {
                 // draw_2d_view inverts HUD alpha and clears source textures:
@@ -566,6 +553,10 @@ vr::EVRCompositorError D3D12Component::on_frame(VR* vr) {
 
     ComPtr<ID3D12Resource> scene_depth_tex{};
 
+    if (!vr->is_depth_enabled()) {
+        wuwa_panel_release::make_depth(false, false, m_openxr.depth_asked);
+    }
+
     if (!is_mono_theatre && vr->is_depth_enabled() && runtime->is_depth_allowed()) {
         auto& rt_pool = vr->get_render_target_pool_hook();
         scene_depth_tex = rt_pool->get_texture<ID3D12Resource>(L"SceneDepthZ");
@@ -577,6 +568,16 @@ vr::EVRCompositorError D3D12Component::on_frame(VR* vr) {
                 if (vr->m_openxr->needs_depth_resize(desc.Width, desc.Height) || m_openxr.made_depth_with_null_defaults) {
                     spdlog::info("[OpenXR] Depth size changed, recreating swapchains [{}x{}]", desc.Width, desc.Height);
                     m_openxr.create_swapchains(); // recreate swapchains to match the new depth size
+                }
+
+                const auto depth_made = m_openxr.depth_made(is_actually_afr);
+                if (wuwa_panel_release::make_depth(true, depth_made, m_openxr.depth_asked)) {
+                    spdlog::info("[OpenXR] Depth for the runtime was turned on; making its swapchain with the next frame");
+                    m_openxr.last_resolution = {}; // on_reset makes them again only when this differs
+                    m_force_reset = true;
+                }
+                if (!depth_made) {
+                    scene_depth_tex.Reset(); // nothing to copy it into yet
                 }
             }
         }
@@ -884,7 +885,23 @@ vr::EVRCompositorError D3D12Component::on_frame(VR* vr) {
             // second eye's capture is recreated black). Show the world from the second ready frame.
             const bool world_resumed = world_ready && m_world_was_ready;
             m_world_was_ready = world_ready && !is_mono_theatre;
-            const bool omit_world = is_mono_theatre || !world_resumed;
+            // The panels stay in the frame while the curtain is closed, a millimetre wide, so the runtime has their new
+            // pictures by the time it opens.
+            const auto acquired = [&](runtimes::OpenXR::SwapchainIndex index) { return m_openxr.ever_acquired((uint32_t)index); };
+            const bool view_ready = is_mono_theatre ? acquired(runtimes::OpenXR::SwapchainIndex::UI) :
+                is_2d_screen ? acquired(runtimes::OpenXR::SwapchainIndex::UI) && acquired(runtimes::OpenXR::SwapchainIndex::UI_RIGHT) :
+                world_resumed;
+            const bool curtain = m_curtain.hides(view_ready, pair_now);
+            thread_local std::vector<std::pair<XrCompositionLayerQuad*, XrExtent2Df>> covered{}; covered.clear();
+            if (curtain) {
+                std::erase_if(quad_layers, [](const auto* layer) { return layer->type != XR_TYPE_COMPOSITION_LAYER_QUAD; });
+                for (auto* layer : quad_layers) {
+                    auto* quad = reinterpret_cast<XrCompositionLayerQuad*>(layer);
+                    covered.emplace_back(quad, quad->size);
+                    quad->size = {0.001f, 0.001f};
+                }
+            }
+            const bool omit_world = is_mono_theatre || !world_resumed || curtain;
             auto result = vr->m_openxr->end_frame(quad_layers, scene_depth_tex.Get() != nullptr && !omit_world, omit_world);
 
             if (result == XR_ERROR_LAYER_INVALID) {
@@ -895,6 +912,8 @@ vr::EVRCompositorError D3D12Component::on_frame(VR* vr) {
                 spdlog::info("[VR] Calling xrEndFrame again");
                 result = vr->m_openxr->end_frame(quad_layers, false, omit_world);
             }
+            // Other panels take their size from these (the menu from the HUD's).
+            for (const auto& [quad, size] : covered) quad->size = size;
 
             vr->m_openxr->needs_pose_update = true;
             vr->m_submitted = result == XR_SUCCESS;
@@ -965,6 +984,47 @@ std::unique_ptr<DirectX::DX12::SpriteBatch> D3D12Component::setup_sprite_batch_p
     spdlog::info("[D3D12] Sprite batch PSO setup complete");
 
     return batch;
+}
+
+void D3D12Component::watch_memory(VR* vr) {
+    const auto now = GetTickCount64();
+    if (!m_memory_watch.due(now)) {
+        return;
+    }
+
+    if (m_memory_adapter == nullptr && !m_memory_adapter_tried) {
+        m_memory_adapter_tried = true;
+        auto& hook = g_framework->get_d3d12_hook();
+        ComPtr<IDXGIFactory4> factory{};
+        if (hook->get_device() == nullptr || hook->get_swap_chain() == nullptr ||
+            FAILED(hook->get_swap_chain()->GetParent(IID_PPV_ARGS(&factory))) ||
+            FAILED(factory->EnumAdapterByLuid(hook->get_device()->GetAdapterLuid(), IID_PPV_ARGS(&m_memory_adapter)))) {
+            spdlog::info("[WuWaMemory] this graphics card's memory cannot be read");
+        }
+    }
+
+    wuwa_memory_watch::Reading reading{};
+    DXGI_QUERY_VIDEO_MEMORY_INFO card{}, pc{};
+    if (m_memory_adapter != nullptr &&
+        SUCCEEDED(m_memory_adapter->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &card)) &&
+        SUCCEEDED(m_memory_adapter->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_NON_LOCAL, &pc))) {
+        reading = {card.CurrentUsage, card.Budget, pc.CurrentUsage};
+    }
+
+    const auto say = m_memory_watch.judge(now, reading);
+    if (say == wuwa_memory_watch::Say::nothing || reading.budget == 0) {
+        return;
+    }
+
+    constexpr uint64_t mb = 1024 * 1024;
+    const auto line = fmt::format("[WuWaMemory] {}: view {}, eye {}x{}, graphics card {} of {} MB, PC memory {} MB",
+        say == wuwa_memory_watch::Say::full ? "the graphics card is full, expect a much lower frame rate" : "5 s after a view switch",
+        m_last_presentation_mode, vr->get_hmd_width(), vr->get_hmd_height(), reading.used / mb, reading.budget / mb, reading.shared / mb);
+    if (say == wuwa_memory_watch::Say::full) {
+        spdlog::warn("{}", line);
+    } else {
+        spdlog::info("{}", line);
+    }
 }
 
 void D3D12Component::draw_spectator_view(ID3D12GraphicsCommandList* command_list, bool is_right_eye_frame) {
@@ -1346,6 +1406,11 @@ void D3D12Component::on_reset(VR* vr) {
 
     auto runtime = vr->get_runtime();
 
+    // Before anything is freed: a panel's own wait ends after 100 ms, so a late graphics card may still read from it.
+    if (runtime->is_openxr() && runtime->loaded) {
+        m_openxr.wait_for_all_copies();
+    }
+
     for (auto& ctx : m_openvr.left_eye_tex) {
         ctx.reset();
     }
@@ -1380,7 +1445,6 @@ void D3D12Component::on_reset(VR* vr) {
     m_graphics_memory.reset();
 
     if (runtime->is_openxr() && runtime->loaded) {
-        m_openxr.wait_for_all_copies();
         wuwa_hand::Renderer::get().reset12();
 
         auto& rt_pool = vr->get_render_target_pool_hook();
@@ -1405,7 +1469,11 @@ void D3D12Component::on_reset(VR* vr) {
             m_last_afr_state != vr->is_using_afr() ||
             needs_depth_resize)
         {
-            m_openxr.create_swapchains();
+            m_openxr.retry_ms = 0;
+            if (const auto error = m_openxr.create_swapchains()) {
+                spdlog::error("[VR] Could not make the OpenXR swapchains: {}", *error);
+                m_openxr.plan_retry(vr->is_using_afr());
+            }
             m_last_afr_state = vr->is_using_afr();
         }
 
@@ -1878,7 +1946,9 @@ std::optional<std::string> D3D12Component::OpenXR::create_swapchains() {
     }
 
     // Depth textures
-    if (vr->get_openxr_runtime()->is_depth_allowed()) {
+    // Only while the option is on: at 3292 pixels an eye the three images take up to 500 MB that nothing uses otherwise.
+    this->made_depth_with_null_defaults = false;
+    if (vr->is_depth_enabled() && vr->get_openxr_runtime()->is_depth_allowed()) {
         // Even when using AFR, the depth tex is always the size of a double wide.
         // That's kind of unfortunate in terms of how many copies we have to do but whatever.
         auto depth_swapchain_create_info = standard_swapchain_create_info;
@@ -1969,6 +2039,7 @@ void D3D12Component::OpenXR::destroy_swapchains() {
 
     spdlog::info("[VR] Destroying swapchains.");
 
+    this->forget_panels();
     this->wait_for_all_copies();
     wuwa_hand::Renderer::get().reset12();
 
@@ -2021,6 +2092,173 @@ void D3D12Component::OpenXR::destroy_swapchains() {
     vr->m_openxr->swapchains.clear();
 }
 
+bool D3D12Component::OpenXR::release_image(uint32_t swapchain_idx, SwapchainContext& ctx) {
+    auto vr = VR::get();
+    const auto& swapchain = vr->m_openxr->swapchains[swapchain_idx];
+    XrSwapchainImageReleaseInfo release_info{XR_TYPE_SWAPCHAIN_IMAGE_RELEASE_INFO};
+    auto result = xrReleaseSwapchainImage(swapchain.handle, &release_info);
+
+    // SteamVR shenanigans.
+    if (result == XR_ERROR_RUNTIME_FAILURE) {
+        spdlog::error("[VR] xrReleaseSwapchainImage failed: {}", vr->m_openxr->get_result_string(result));
+        spdlog::info("[VR] Attempting to correct...");
+
+        XrSwapchainImageWaitInfo wait_info{XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO};
+        wait_info.timeout = 100'000'000; // 100 ms: this also runs while the session closes, perhaps with SteamVR gone
+        result = xrWaitSwapchainImage(swapchain.handle, &wait_info);
+
+        if (result != XR_SUCCESS) {
+            spdlog::error("[VR] xrWaitSwapchainImage failed: {}", vr->m_openxr->get_result_string(result));
+        }
+
+        for (auto& texture_ctx : ctx.texture_contexts) {
+            texture_ctx->commands.wait(INFINITE);
+        }
+
+        result = xrReleaseSwapchainImage(swapchain.handle, &release_info);
+    }
+
+    if (result != XR_SUCCESS) {
+        spdlog::error("[VR] xrReleaseSwapchainImage failed: {}", vr->m_openxr->get_result_string(result));
+        return false;
+    }
+
+    ctx.num_textures_acquired--;
+    return true;
+}
+
+bool D3D12Component::OpenXR::made(runtimes::OpenXR::SwapchainIndex index) const {
+    const auto it = this->contexts.find(static_cast<uint32_t>(index));
+    return it != this->contexts.end() && !it->second.textures.empty() && it->second.textures.front().texture != nullptr;
+}
+
+bool D3D12Component::OpenXR::depth_made(bool afr) const {
+    using Index = runtimes::OpenXR::SwapchainIndex;
+    return afr ? made(Index::AFR_DEPTH_LEFT_EYE) && made(Index::AFR_DEPTH_RIGHT_EYE) : made(Index::DEPTH);
+}
+
+void D3D12Component::OpenXR::plan_retry(bool afr) {
+    using Index = runtimes::OpenXR::SwapchainIndex;
+    const auto after = wuwa_panel_release::retry_after_ms(
+        afr ? made(Index::AFR_LEFT_EYE) && made(Index::AFR_RIGHT_EYE) : made(Index::DOUBLE_WIDE),
+        made(Index::UI) && made(Index::UI_RIGHT) && made(Index::FRAMEWORK_UI));
+    if (after == 0) return;
+    this->last_resolution = {}; // on_reset makes them again only when this differs
+    this->retry_ms = GetTickCount64() + after;
+    spdlog::warn("[VR] Trying to make the OpenXR swapchains again in {} s", after / 1000);
+}
+
+bool D3D12Component::OpenXR::give_back_images(uint32_t swapchain_idx, SwapchainContext& ctx) {
+    if (ctx.num_textures_acquired == 0) return true;
+
+    auto vr = VR::get();
+    const auto handle = vr->m_openxr->swapchains[swapchain_idx].handle;
+    XrResult last_result{XR_SUCCESS}; // not "last": the log macro below has one of its own
+    const auto answer = [&last_result](XrResult result) {
+        last_result = result;
+        return result == XR_SUCCESS ? wuwa_panel_release::Answer::done :
+            result == XR_ERROR_CALL_ORDER_INVALID ? wuwa_panel_release::Answer::not_ours : wuwa_panel_release::Answer::failed;
+    };
+    const auto count = ctx.num_textures_acquired;
+    const bool back = wuwa_panel_release::give_back(ctx.num_textures_acquired,
+        [&] {
+            XrSwapchainImageReleaseInfo info{XR_TYPE_SWAPCHAIN_IMAGE_RELEASE_INFO};
+            return answer(xrReleaseSwapchainImage(handle, &info));
+        },
+        [&] {
+            XrSwapchainImageWaitInfo info{XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO};
+            info.timeout = 100'000'000;
+            return answer(xrWaitSwapchainImage(handle, &info));
+        });
+    if (back) {
+        spdlog::info("[VR] Gave back {} image(s) of swapchain {} that an earlier frame could not hand over", count, swapchain_idx);
+        ctx.failed_returns = 0;
+        return true;
+    }
+
+    SPDLOG_ERROR_EVERY_N_SEC(1, "[VR] The runtime does not take back an image of swapchain {}: {}", swapchain_idx,
+        vr->m_openxr->get_result_string(last_result));
+    if (wuwa_panel_release::make_again(ctx.failed_returns, GetTickCount64(), this->remade_ms)) {
+        spdlog::warn("[VR] Making the OpenXR swapchains again: {} frames without swapchain {}",
+            wuwa_panel_release::refused_frames, swapchain_idx);
+        this->last_resolution = {}; // on_reset makes them again only when this differs
+        vr->reinitialize_renderer(); // at the start of the next frame
+    }
+    return false;
+}
+
+void D3D12Component::OpenXR::finish_panel(d3d12::CommandContext& commands) {
+    const auto started = std::chrono::steady_clock::now();
+    commands.wait(100);
+    const auto ms = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - started).count();
+    screen_wait.add(ms, commands.waiting_for_fence);
+    if (screen_wait.count >= 300) {
+        spdlog::info("[WuWaScreenWait] shown={} panels={} average_ms={:.2f} longest_ms={:.2f} timeouts={}",
+            panel_release == wuwa_panel_release::When::NextFrame ? "next_frame" : "same_frame",
+            screen_wait.count, screen_wait.total_ms / screen_wait.count, screen_wait.longest_ms, screen_wait.timeouts);
+        screen_wait = {};
+    }
+}
+
+void D3D12Component::OpenXR::release_held_panels() {
+    std::scoped_lock _{this->mtx};
+
+    for (auto& [index, ctx] : this->contexts) {
+        if (!ctx.held_image) continue;
+        const auto image = *ctx.held_image;
+        ctx.held_image.reset();
+        if (image < ctx.texture_contexts.size() && ctx.texture_contexts[image] != nullptr) {
+            this->finish_panel(ctx.texture_contexts[image]->commands);
+        }
+        ctx.panel_shown = this->release_image(index, ctx);
+    }
+}
+
+void D3D12Component::OpenXR::forget_panels() {
+    std::scoped_lock _{this->mtx};
+
+    this->release_held_panels();
+    for (auto& entry : this->contexts) entry.second.panel_shown = false;
+    this->panel_release = wuwa_panel_release::When::AtOnce;
+}
+
+void D3D12Component::OpenXR::begin_panels(bool screen, bool mono, bool alternate, bool settling) {
+    std::scoped_lock _{this->mtx};
+
+    this->release_held_panels();
+    this->panels_settling = settling;
+
+    // The runtime orders its reads after our copies on the queue it was given at the start of the session.
+    const auto queue = g_framework->get_d3d12_hook()->get_command_queue();
+    if (!this->queue_mismatch_logged && queue != this->binding.queue) {
+        this->queue_mismatch_logged = true;
+        spdlog::warn("[WuWaScreenWait] the copies run on another queue ({:x}) than the headset session's ({:x})",
+            (uintptr_t)queue, (uintptr_t)this->binding.queue);
+    }
+
+    const auto shown = [this](runtimes::OpenXR::SwapchainIndex index) {
+        const auto it = this->contexts.find((uint32_t)index);
+        return it != this->contexts.end() && it->second.panel_shown;
+    };
+    const auto images = [this](runtimes::OpenXR::SwapchainIndex index) {
+        const auto it = this->contexts.find((uint32_t)index);
+        return it != this->contexts.end() ? it->second.textures.size() : size_t{};
+    };
+    const auto left = images(runtimes::OpenXR::SwapchainIndex::UI);
+    const auto right = mono ? left : images(runtimes::OpenXR::SwapchainIndex::UI_RIGHT);
+    auto vr = VR::get();
+    this->panel_release = wuwa_panel_release::when({
+        .screen = screen,
+        .alternate = alternate,
+        .wait_on = vr->is_wuwa_screen_wait_enabled(),
+        .next_on = vr->is_wuwa_screen_next_frame_enabled(),
+        .all_shown = shown(runtimes::OpenXR::SwapchainIndex::UI) && (mono || shown(runtimes::OpenXR::SwapchainIndex::UI_RIGHT)),
+        .age_ms = GetTickCount64() - this->panels_drawn_ms,
+        .settling = settling,
+        .images = left < right ? left : right,
+    });
+}
+
 void D3D12Component::OpenXR::copy(
     uint32_t swapchain_idx, 
     ID3D12Resource* resource, 
@@ -2054,12 +2292,17 @@ void D3D12Component::OpenXR::copy(
         return;
     }
 
-    if (this->contexts[swapchain_idx].num_textures_acquired > 0) {
-        spdlog::info("[VR] Already acquired textures for swapchain {}?", swapchain_idx);
+    // begin_panels has handed these over already; an image may never be acquired on top of one kept back.
+    if (this->contexts[swapchain_idx].held_image) {
+        this->release_held_panels();
     }
 
     const auto& swapchain = vr->m_openxr->swapchains[swapchain_idx];
     auto& ctx = this->contexts[swapchain_idx];
+    ctx.panel_shown = false; // until this copy, or the next frame, hands a picture over
+    if (!this->give_back_images(swapchain_idx, ctx)) {
+        return;
+    }
 
     // AFR/region submissions fill an entire runtime eye. A grow transition
     // might be within bounds yet still copy an obsolete smaller viewport.
@@ -2082,6 +2325,10 @@ void D3D12Component::OpenXR::copy(
 
         for (auto& texture_ctx : ctx.texture_contexts) {
             texture_ctx->commands.reset();
+            // A reset context has no command list or fence, and nothing made them again: this image, and with it
+            // the screen or the whole view, stayed black until the next resolution change.
+            const auto name = texture_ctx->commands.internal_name;
+            texture_ctx->commands.setup(name.c_str());
         }
 
         texture_index = 0;
@@ -2170,33 +2417,34 @@ void D3D12Component::OpenXR::copy(
 
             const bool submitted = texture_ctx->commands.execute();
 
-            XrSwapchainImageReleaseInfo release_info{XR_TYPE_SWAPCHAIN_IMAGE_RELEASE_INFO};
-            auto result = xrReleaseSwapchainImage(swapchain.handle, &release_info);
+            // Screens only. A 4.0 headset recording (23 Dec 2026, SteamVR 2.19.7) shows an older picture
+            // coming back for one frame while the camera turns (A, B, A): 19 of 478 moving frames on the
+            // stereo screen, none in full VR. That fits a panel image shown before this copy has run, which
+            // is not proven, so VR_WuWaScreenWait can turn this off for comparison. The image is handed over
+            // once its GPU work is done: now, or at the start of the next frame (WuWaPanelRelease.hpp).
+            const bool is_panel = swapchain_idx == (uint32_t)runtimes::OpenXR::SwapchainIndex::UI ||
+                swapchain_idx == (uint32_t)runtimes::OpenXR::SwapchainIndex::UI_RIGHT;
+            const bool menu_settling = this->panels_settling && this->panel_release == wuwa_panel_release::When::AfterWait &&
+                swapchain_idx == (uint32_t)runtimes::OpenXR::SwapchainIndex::FRAMEWORK_UI;
+            const auto release = is_panel || menu_settling ? this->panel_release : wuwa_panel_release::When::AtOnce;
+            if (is_panel) this->panels_drawn_ms = GetTickCount64();
 
-            // SteamVR shenanigans.
-            if (result == XR_ERROR_RUNTIME_FAILURE) {
-                spdlog::error("[VR] xrReleaseSwapchainImage failed: {}", vr->m_openxr->get_result_string(result));
-                spdlog::info("[VR] Attempting to correct...");
-
-                result = xrWaitSwapchainImage(swapchain.handle, &wait_info);
-
-                if (result != XR_SUCCESS) {
-                    spdlog::error("[VR] xrWaitSwapchainImage failed: {}", vr->m_openxr->get_result_string(result));
-                }
-
-                for (auto& texture_ctx : ctx.texture_contexts) {
-                    texture_ctx->commands.wait(INFINITE);
-                }
-
-                result = xrReleaseSwapchainImage(swapchain.handle, &release_info);
-            }
-
-            if (result != XR_SUCCESS) {
-                spdlog::error("[VR] xrReleaseSwapchainImage failed: {}", vr->m_openxr->get_result_string(result));
+            if (submitted && release == wuwa_panel_release::When::NextFrame) {
+                ctx.held_image = texture_index;
+                ctx.ever_acquired = true; // the layer shows the picture handed over last
                 return;
             }
 
-            ctx.num_textures_acquired--;
+            if (submitted && release == wuwa_panel_release::When::AfterWait) {
+                this->finish_panel(texture_ctx->commands);
+            }
+
+            if (!this->release_image(swapchain_idx, ctx)) {
+                ctx.panel_shown = false;
+                return;
+            }
+
+            ctx.panel_shown = submitted && release == wuwa_panel_release::When::AfterWait;
             // Releasing an acquired XR image does not prove that valid GPU
             // work reached it. A rejected/failed recording hides this layer
             // until a later successful copy instead of submitting stale data.

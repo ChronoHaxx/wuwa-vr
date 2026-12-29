@@ -22,6 +22,12 @@ the commands.
 | `simulator` | Scripted run on the OpenXR simulator | Eye mismatches you can measure in pixels | Per-eye motion in the lantern shot (test 17j) |
 | `manual` | A person in the game; the owner in the headset decides | Comfort, feel, anything a script cannot see | "Journey log fills the screen after a view switch" |
 
+From Test 36 a session also shows graphics memory after each view switch, how long the screens wait for a picture (usual and
+"faster screens"), what the character screen's mirror did, the far-lighting and god-ray lines, and any trouble handing pictures to
+the headset. On 3.8 and 4.0 the game-code checks are judged by the tables of that version, not by the 3.7 ones. Three
+`[APIProxy] Exception occurred in on_..._calculate_stereo_view_offset` lines at a view switch, and again 1 and 2.5 s later, are known: they
+come with our own HUD refresh, on 3.8 too, and nothing visible follows.
+
 Invariants are the cheapest way to see what broke: every session you play produces them, at no
 extra cost. When a fix is easy to state as a log line ("both eyes reused the shared camera"),
 add that line to the code and an invariant to `qa.py`.

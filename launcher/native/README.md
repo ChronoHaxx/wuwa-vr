@@ -132,8 +132,18 @@ stopped launch keeps its four steps on screen with the one it stopped at marked
 "!" (failed) or "–" (cancelled), a plain reason for each worker outcome, and Get
 help beside Launch; the worker's own message is in Details. A launch that stops
 reporting reads "stopped responding" and offers stuck-process recovery. The
-footer links the website (in the player's language), Troubleshooting and Ko-fi;
-the launcher no longer ships a guide of its own. Every state is covered by
+footer links the website (in the player's language), Controls, Troubleshooting and
+Ko-fi; the launcher no longer ships a guide of its own.
+
+**Controls** (4.0.0) lists every shortcut with what it does, for the controller and
+for the keyboard, with a search, and which settings to try first for what bothers
+you. The lists and their words are generated from the mod's own sources
+(`python dev/launcher-controls.py`, `menu/<lang>.json`), so they cannot fall behind.
+Shortcuts can change there: `ShortcutFile.cs` writes only its own lines of the
+mod's `config.txt`, in one step, keeps the file before it as `config.txt.bak`, and
+only when the version in use knows them (4.0.0 and newer), is the one its settings
+belong to, and the game is closed. `ControlsTests.cs` covers what must never happen
+to that file. Every state is covered by
 WindowTests and rendered with `--preview` fixtures. Recovery stays
 native because the web helper cannot repair the manager's package installation.
 Reset mod settings is distinct from restoring the settings saved before the mod.

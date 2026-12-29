@@ -186,7 +186,7 @@
     },
     "Mono theatre on / off (no stereo depth)": {
       "ja": "単眼シアターの切替（立体感なし）", "ko": "단안 시어터 켜기 / 끄기 (입체감 없음)", "es": "Teatro mono sí / no (sin profundidad estéreo)",
-      "pt-BR": "Teatro mono ligar / desligar (sem profundidade estéreo)", "fr": "Théâtre mono oui / non (sans relief)", "de": "Mono-Kino ein / aus (ohne Stereotiefe)",
+      "pt-BR": "Teatro mono ligar / desligar (sem profundidade estéreo)", "fr": "Cinéma mono oui / non (sans relief)", "de": "Mono-Kino ein / aus (ohne Stereotiefe)",
       "ru": "Моно-кинотеатр: вкл. / выкл. (без стереоглубины)", "ar": "تشغيل المسرح الأحادي أو إيقافه (بلا عمق مجسم)"
     },
     "Shortcut sheet: previous / next page": {
@@ -203,12 +203,12 @@
       "fr": "Fiche de raccourcis : page automatique", "de": "Übersicht: Seite automatisch",
       "ru": "Подсказки: автоматическая страница", "ar": "ورقة الاختصارات: صفحة تلقائية"
     },
-    "Full speed while Polar walk is on": {
-      "en": "Full speed while Polar walk is on",
-      "zh-Hans": "Polar 步行开启时全速", "ja": "Polar 歩行中は全速", "ko": "Polar 걷기 사용 중 전속력",
-      "es": "Velocidad máxima con Polar walk activo", "pt-BR": "Velocidade máxima com Polar walk ativo",
-      "fr": "Pleine vitesse avec Polar walk actif", "de": "Volle Geschwindigkeit bei aktivem Polar walk",
-      "ru": "Полная скорость при включённом Polar walk", "ar": "السرعة الكاملة عند تفعيل Polar walk"
+    "Full speed while Walk by default is on": {
+      "en": "Full speed while Walk by default is on",
+      "zh-Hans": "开启“默认步行”时全速", "ja": "「デフォルトで歩行」中は全速", "ko": "'기본 걸음' 사용 중 전속력",
+      "es": "Velocidad máxima con «Caminar por defecto»", "pt-BR": "Velocidade máxima com “Andar por padrão”",
+      "fr": "Pleine vitesse avec « Marcher par défaut »", "de": "Volles Tempo bei „Standardmäßig gehen“",
+      "ru": "Полная скорость при «Ходьба по умолчанию»", "ar": "السرعة الكاملة مع «المشي افتراضيًا»"
     },
     "V once; hold 0.8 s for the Tab wheel": {
       "en": "V once; hold 0.8 s for the Tab wheel",

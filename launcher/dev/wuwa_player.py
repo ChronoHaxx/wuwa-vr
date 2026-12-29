@@ -88,6 +88,7 @@ LOCK = threading.Lock()
 JOB = {"running": False, "kind": "", "message": "Ready", "output": "", "error": False, "code": None}
 HELPER_WORKERS = {}
 HELPER_WORKERS_LOCK = threading.Lock()
+SETTINGS_LOCK = threading.Lock()
 RECORDING = {"running": False, "stopFile": "", "folder": "", "id": "", "pid": None, "stopping": False}
 # The last recording the slow-game stop ended (1.2.7): reason, unix ms, the rule and the rate seen; shown in VR.
 RECORDING_STOP = {}
@@ -146,11 +147,25 @@ def read_json(path, default=None):
 
 
 def write_json(path, value):
+    """Whole or not at all: on the disk before it takes the old file's place."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(path.name + ".tmp")
-    temporary.write_text(json.dumps(value, indent=2, ensure_ascii=False), encoding="utf-8")
-    temporary.replace(path)
+    temporary = path.with_name(f"{path.name}.{secrets.token_hex(4)}.tmp")
+    try:
+        with temporary.open("w", encoding="utf-8", newline="") as handle:
+            handle.write(json.dumps(value, indent=2, ensure_ascii=False))
+            handle.flush()
+            os.fsync(handle.fileno())
+        for attempt in range(5):
+            try:
+                temporary.replace(path)
+                return
+            except PermissionError:  # A virus scanner or a reader has it open for a moment.
+                if attempt == 4:
+                    raise
+                time.sleep(0.05 * 2 ** attempt)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def log(message):
@@ -269,6 +284,22 @@ def simulator_manifest(path):
         return False
 
 
+def listed_headset():
+    """The first working headset runtime Windows lists, SteamVR before the others; "" when there is none. The same choice as
+    Get-WuWaListedHeadset in WuWaOpenXR.ps1, which makes the switch."""
+    found = []
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Khronos\OpenXR\1\AvailableRuntimes", 0,
+                            winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as key:
+            for index in range(winreg.QueryInfoKey(key)[1]):
+                path, value, _ = winreg.EnumValue(key, index)
+                if str(value) == "0" and runtime_manifest(path) and not simulator_manifest(path):
+                    found.append(path)
+    except OSError:
+        pass
+    return next((p for p in found if Path(p).name.lower().startswith("steamxr")), found[0] if found else "")
+
+
 def openxr_status():
     """Read-only; changing the runtime requires an explicit guarded POST."""
     previous, active, has_active = "", "", False
@@ -301,6 +332,9 @@ def openxr_status():
     elif not ok:
         message = "No working OpenXR runtime is selected. Choose the bundled simulator for a desktop preview, or select your headset runtime in its own app."
     headset = previous if is_simulator else active
+    if is_simulator and (not runtime_manifest(previous) or simulator_manifest(previous)):
+        # The saved headset is missing, or is itself a simulator: one simulator followed another (owner, 28 Dec 2026).
+        headset = listed_headset()
     return {"available": ok, "name": name if active else "", "manifest": active,
             "isSimulator": is_simulator, "canSimulator": runtime_library(simulator) == (simulator.parent / "openxr_simulator.dll").resolve() and (ok or is_simulator or not has_active),
             "isBundledSimulator": bundled, "launchReady": launch_ready,
@@ -452,17 +486,50 @@ def validate_launcher(path):
     return str(candidate.resolve())
 
 
+def read_settings():
+    """The saved settings, and whether the file itself is damaged (then they come from the spare copy, if there is one)."""
+    file = config().settings_file
+    for attempt in range(5):
+        try:
+            raw = file.read_bytes()
+            break
+        except FileNotFoundError:
+            return {}, False
+        except OSError:  # In use for a moment. Never take it for empty: the next save would drop everything in it.
+            if attempt == 4:
+                raise
+            time.sleep(0.05 * 2 ** attempt)
+    try:
+        saved = json.loads(raw.decode("utf-8-sig"))
+        if isinstance(saved, dict):
+            return saved, False
+    except ValueError:
+        pass
+    spare = read_json(file.with_name(file.name + ".bak"))
+    return (spare if isinstance(spare, dict) else {}), True
+
+
 def settings():
-    saved = read_json(config().settings_file)
-    return saved if isinstance(saved, dict) else {}
+    try:
+        return read_settings()[0]
+    except OSError:
+        return {}
 
 
 def save_settings(changes):
-    current = settings()
-    current.update(changes)
-    current["updatedAt"] = datetime.now().astimezone().isoformat(timespec="seconds")
-    write_json(config().settings_file, current)
-    return current
+    with SETTINGS_LOCK:  # Read, change and write as one step: two saves at the same moment both count.
+        file = config().settings_file
+        current, damaged = read_settings()
+        if damaged:
+            shutil.copyfile(file, file.with_name(f"settings.damaged-{datetime.now():%Y%m%d-%H%M%S}.json"))
+        current.update(changes)
+        current["updatedAt"] = datetime.now().astimezone().isoformat(timespec="seconds")
+        write_json(file, current)
+        try:
+            write_json(file.with_name(file.name + ".bak"), current)
+        except OSError as error:
+            log(f"The spare copy of the settings was not written: {redact(error)}")
+        return current
 
 
 def game_status():
@@ -604,9 +671,18 @@ def launch_state(state=None):
     return shown
 
 
+def build_state():
+    """Which version is in use. The spare copy counts while the file is damaged; the next version change repairs it."""
+    for name in ("state.json", "state.json.bak"):
+        state = read_json(config().data / name)
+        if isinstance(state, dict) and state:
+            return state
+    return {}
+
+
 def status():
     info = portable_info()
-    state = read_json(config().data / "state.json")
+    state = build_state()
     running = processes()
     builds = []
     for build in catalog():
@@ -623,6 +699,7 @@ def status():
         "builds": builds,
         "selected": selected["id"] if selected else "",
         "selectionMatches": matches,
+        "settingsChoice": True,  # This helper can say which settings a version change can use, and takes the answer.
         "profileExists": config().profile.is_dir(),
         "originalBackup": bool(isinstance(state, dict) and state.get("originalBackup")),
         "restoredOriginalAt": state.get("restoredOriginalAt", "") if isinstance(state, dict) else "",
@@ -712,18 +789,20 @@ def powershell(*arguments, encoding="oem"):
     return result
 
 
-def build_command(action, build_id=None, reset=False):
+def build_command(action, build_id=None, reset=False, use=""):
     arguments = ["-File", str(config().app / "dev/wuwa-build.ps1"), "-Action", action,
                  "-DataRoot", str(config().data)]
     if build_id:
         arguments += ["-Id", build_id]
     if reset:
         arguments.append("-ResetToSupplied")
+    if use:
+        arguments += ["-Settings", use]
     return arguments
 
 
-def run_build(action, build_id=None, reset=False):
-    result = powershell(*build_command(action, build_id, reset), encoding="utf-8")
+def run_build(action, build_id=None, reset=False, use=""):
+    result = powershell(*build_command(action, build_id, reset, use), encoding="utf-8")
     text = result.stdout.strip()
     if result.returncode:
         raise OperationError(result.returncode, last_error_line(text) or "The operation failed.")
@@ -778,20 +857,41 @@ def require_build(build_id):
     return build
 
 
-def apply_build(build_id, reset=False):
-    output = run_build("Select", build_id, reset)
+def require_settings_choice(body):
+    """The player's answer to which settings a version change uses; empty when nothing was asked."""
+    use = body.get("settings", "")
+    if use not in ("", "current", "saved", "supplied"):
+        raise ValueError("Choose the settings in use now, the saved ones or the defaults.")
+    return use
+
+
+def settings_choice(build_id):
+    """What the player can choose from before a version change, the suggested one first. Changes nothing."""
+    try:
+        result = json.loads(run_build("SettingsChoice", build_id))
+    except ValueError:
+        result = {}
+    options = result.get("options") if isinstance(result, dict) else None
+    options = [option for option in options or [] if isinstance(option, dict) and option.get("key") in ("current", "saved", "supplied")]
+    return {"ok": True, "kind": str(result.get("kind") or "") if len(options) == 2 else "", "options": options if len(options) == 2 else []}
+
+
+def apply_build(build_id, reset=False, use=""):
+    output = run_build("Select", build_id, reset, use)
     try:
         result = json.loads(output)
     except ValueError:
         result = {}
     if result.get("changed") is False:
         return "This build is already applied. Your saved settings are unchanged."
+    if result.get("settings") == "saved":
+        return "Build applied with your saved settings. The settings in use until now were backed up first."
     return "Build applied. Your previous UEVR settings were backed up first."
 
 
-def launch_build(build_id):
+def launch_build(build_id, use=""):
     require_launch_runtime()
-    apply_build(build_id)
+    apply_build(build_id, use=use)
     JOB["message"] = "Waiting for Windows permission. Choose Yes in the Windows prompt."
     result = powershell(*build_command("Launch", build_id), encoding="utf-8")
     detail = last_error_line(result.stdout.strip())
@@ -1593,11 +1693,19 @@ class Handler(BaseHTTPRequestHandler):
             return True
         if path == "/api/apply":
             build = require_build(body.get("id"))
+            use = require_settings_choice(body)
             require_idle()
-            begin_job("apply", "Applying " + build["name"], lambda: apply_build(build["id"], body.get("reset") is True))
+            begin_job("apply", "Applying " + build["name"], lambda: apply_build(build["id"], body.get("reset") is True, use))
             return True
+        if path == "/api/settings-choice":
+            build = require_build(body.get("id"))
+            if JOB["running"]:
+                raise ValueError("Wait for the current operation to finish.")
+            require_idle()
+            return settings_choice(build["id"])
         if path == "/api/launch":
             build = require_build(body.get("id"))
+            use = require_settings_choice(body)
             if not settings().get("riskAcknowledgedAt"):
                 raise ValueError("Read the account-risk notice and tick the box before launching.")
             require_idle()
@@ -1607,7 +1715,7 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError(game["problem"])
             if not game["saved"]:
                 save_settings({"gameStart": game["mode"], "gameLauncher": game["launcher"]})
-            begin_job("launch", "Applying " + build["name"], lambda: launch_build(build["id"]))
+            begin_job("launch", "Applying " + build["name"], lambda: launch_build(build["id"], use))
             return True
         if path == "/api/check":
             build = require_build(body.get("id"))

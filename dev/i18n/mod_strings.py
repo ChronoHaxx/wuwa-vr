@@ -42,7 +42,8 @@ CALLS = {
     'TextWrapped': [0], 'Text': [0], 'TextColored': [1], 'TextUnformatted': [0], 'Button': [0],
     'TreeNode': [0], 'CollapsingHeader': [0], 'TableSetupColumn': [0], 'Combo': [0], 'draw': [1],
     'setting_toggle': [0, 1], 'setting_slider': [0, 1, 6], 'setting_int_slider': [0, 1, 6], 'setting_choice': [0, 1, 3],
-    'action': [0, 1], 'paragraph': [0], 'menu_angle_slider': [0, 1], 'make': [1, 2],
+    'action': [0, 1], 'paragraph': [0], 'section': [0], 'in_lines': [2], 'menu_angle_slider': [0, 1], 'make': [1, 2],
+    'height_slider': [0],
     'header': [1, 2], 'rich': [5], 'pieces': [0], 'fit': [1], 'pill': [4], 'pill_width': [1], 'centered': [5], 'centered_key': [5],
     'draw_tip': [3, 4], 'draw_note': [3, 4, 5], 'N_': [0], 'format': [0],
 }
@@ -123,6 +124,11 @@ def tokens(source):
                 out[-1] = ('str', out[-1][1] + text)  # "a" "b" is one literal
             else:
                 out.append(('str', text))
+        elif c.isdigit():
+            # A whole number, so the ' in 10'000 is not read as the start of a character.
+            i += 1
+            while i < n and (source[i].isalnum() or source[i] in "'." or (source[i] in '+-' and source[i - 1] in 'eEpP')):
+                i += 1
         elif c == "'":
             j = i + 1
             while source[j] != "'":
@@ -286,6 +292,15 @@ def extract():
             if value == 'format' and nxt == ('p', '=') and i >= 1 and toks[i - 1] == ('p', '.') and                     i + 2 < len(toks) and toks[i + 2][0] == 'str':
                 add(toks[i + 2][1])
                 continue
+            # Texts given to a row after it was made: item.help_more = "...", also cond ? "..." : "...".
+            if value in ('help', 'help_more', 'label', 'title') and nxt == ('p', '=') and i >= 1 and toks[i - 1] == ('p', '.') \
+                    and i + 2 < len(toks) and toks[i + 2] != ('p', '='):
+                at = i + 2
+                while at < len(toks) and toks[at] != ('p', ';'):
+                    if toks[at][0] == 'str' and toks[at - 1] in (('p', '='), ('p', '?'), ('p', ':')):
+                        add(toks[at][1])
+                    at += 1
+                continue
             qualifier = toks[i - 3][1] if i >= 3 and toks[i - 2] == ('p', ':') and toks[i - 1] == ('p', ':') else None
             if value == 'draw' and qualifier == 'wuwa_ui' and nxt == ('p', '('):
                 args = arguments(toks, i + 1)
@@ -364,6 +379,12 @@ def translation_problem(english, translated):
     return None
 
 
+def shortcuts_named(text, down):
+    """The L3 shortcuts a text names; the plugin puts the player's own buttons in their place."""
+    names = '|'.join(['LB', 'RB', 'LT', 'RT', 'View', 'Menu', re.escape(down) or 'D-pad Down', 'A', 'B'])
+    return sorted('down' if name == down else name for name in re.findall(rf'L3 \+ ({names})(?![A-Za-z])', text))
+
+
 def check():
     strings, problems = extract()
     en = catalog('en')['strings']
@@ -385,6 +406,9 @@ def check():
             issue = translation_problem(k, v)
             if issue:
                 problems.append(f'{code}: "{k[:60]}": {issue}')
+            elif shortcuts_named(k, 'D-pad Down') != shortcuts_named(v, data.get('L3 + D-pad Down', '')[5:]):
+                problems.append(f'{code}: "{k[:60]}": name the shortcuts exactly as in "L3 + D-pad Down", or a player who '
+                                'moved them reads the wrong button (WuWaShortcutKeys.hpp, named)')
     # The plugin refuses a catalog over its limits and falls back to English for that language (1.2.7: the cap was
     # 1200 strings and the catalogs reached 1212). Fail while any catalog is within 75% of a limit.
     loader = (SRC / 'utility/WuWaLocalization.cpp').read_text(encoding='utf-8')

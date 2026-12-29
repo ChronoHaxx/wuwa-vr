@@ -181,6 +181,7 @@ const server=http.createServer((req,res)=>{
           if(url.hostname==='static.cloudflareinsights.com'){cloudflare.push(url.href);return route.fulfill({contentType:'text/javascript',body:''});}
           if(url.origin!=='https://chronohaxx.github.io'||!url.pathname.startsWith('/wuwa-vr/'))return route.abort();
           if(config&&url.pathname==='/wuwa-vr/config.js')return route.fulfill({contentType:'text/javascript',body:`window.WUWA_SITE=${JSON.stringify({repositoryUrl:'https://github.com/ChronoHaxx/wuwa-vr',analyticsEndpoint:collector,webAnalyticsToken:token})};`});
+          if(!config&&url.pathname==='/wuwa-vr/config.js')return route.fulfill({contentType:'text/javascript',body:`window.WUWA_SITE=${JSON.stringify({repositoryUrl:'https://github.com/ChronoHaxx/wuwa-vr',analyticsEndpoint:'',webAnalyticsToken:''})};`});
           const file=path.join(site,url.pathname.slice('/wuwa-vr/'.length)||'index.html');
           return fs.existsSync(file)?route.fulfill({path:file}):route.fulfill({status:404});
         });
@@ -223,7 +224,7 @@ const server=http.createServer((req,res)=>{
       await s.tab.goto(live+'index.html',{waitUntil:'load'});await s.tab.waitForTimeout(200);await s.leave();await s.tab.waitForTimeout(200);
       assert.deepEqual([s.beacons.length,s.cloudflare.length],before,'Nothing is sent after opting out');
       await s.context.close();
-      // Global Privacy Control, and the published config before the collector exists: nothing at all.
+      // Global Privacy Control, and a config without a collector: nothing at all.
       for(const options of [{gpc:true},{config:false}]){
         const quiet=await session(options);
         await quiet.tab.goto(live+'index.html',{waitUntil:'load'});await quiet.tab.waitForTimeout(200);await quiet.leave();await quiet.tab.waitForTimeout(200);

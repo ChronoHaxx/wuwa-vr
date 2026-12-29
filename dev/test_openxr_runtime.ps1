@@ -19,7 +19,7 @@ function Reset-Registry([string]$Active='',[string]$Previous='', [bool]$HasActiv
     $script:values=@{}
     if ($HasActive) { $script:values.ActiveRuntime=$Active }
     if ($Previous -ne '') { $script:values.PreviousActiveRuntime=$Previous }
-    $script:writes=0; $script:failWrite=$false; $script:denyRead=$false
+    $script:writes=0; $script:failWrite=$false; $script:denyRead=$false; $script:listed=@()
 }
 function Get-ItemProperty([string]$LiteralPath,[string]$ErrorAction) {
     Check ($LiteralPath -eq $script:WuWaOpenXRKey) 'Unexpected registry read'
@@ -27,6 +27,8 @@ function Get-ItemProperty([string]$LiteralPath,[string]$ErrorAction) {
     if (-not $script:present) { throw [System.Management.Automation.ItemNotFoundException]::new('Fixture registry key absent') }
     return [pscustomobject]$script:values
 }
+$script:listed=@()
+function Read-WuWaAvailableRuntimes { foreach ($x in $script:listed) { [pscustomobject]@{Path=$x[0];Value=$x[1]} } }
 function Test-Path([string]$LiteralPath,[string]$PathType) {
     if ($LiteralPath -eq $script:WuWaOpenXRKey) { return $script:present }
     if ($LiteralPath.StartsWith($script:systemFolder+'\',[StringComparison]::OrdinalIgnoreCase)) {
@@ -113,6 +115,25 @@ try {
         Invoke-WuWaRuntimePlan $plan
         Check ($script:values.ActiveRuntime -eq $sim -and $script:values.PreviousActiveRuntime -eq $headset) 'Migration changed headset backup'
     }
+    Test 'without a saved headset the one Windows lists is used, SteamVR first' {
+        $steam=Join-Path $fixture 'SteamVR\steamxr_win64.json'; Make-Manifest $steam 'vrclient.dll' 'SteamVR'
+        $off=Join-Path $fixture 'off\steamxr_win64.json'; Make-Manifest $off 'vrclient.dll' 'SteamVR'
+        foreach ($previous in @($oldSim,'',(Join-Path $fixture 'removed\headset.json'))) {
+            Reset-Registry $sim $previous $true
+            $script:listed=@(@($oldSim,0),@($off,1),@((Join-Path $fixture 'removed\steamxr_win64.json'),0),@($headset,0),@($steam,0))
+            $plan=Get-WuWaRuntimePlan headset $root (Get-WuWaOpenXRValues)
+            Check ($plan.Target -eq $steam -and $plan.Changed -and $plan.ClearPrevious) ('Wrong headset for previous "'+$previous+'": '+$plan.Target)
+            Invoke-WuWaRuntimePlan $plan
+            Check ($script:values.ActiveRuntime -eq $steam -and -not $script:values.ContainsKey('PreviousActiveRuntime')) 'Listed headset not selected'
+        }
+        Reset-Registry $sim $oldSim $true; $script:listed=@(,@($headset,0))
+        Check ((Get-WuWaRuntimePlan headset $root (Get-WuWaOpenXRValues)).Target -eq $headset) 'A single other headset was not found'
+        Reset-Registry $sim $headset $true; $script:listed=@(,@($steam,0))
+        Check ((Get-WuWaRuntimePlan headset $root (Get-WuWaOpenXRValues)).Target -eq $headset) 'The saved headset was replaced'
+        Reset-Registry $sim $oldSim $true; $script:listed=@(,@($oldSim,0))
+        Throws { Get-WuWaRuntimePlan headset $root (Get-WuWaOpenXRValues) } 'lists no working headset'
+        Check ($script:writes -eq 0) 'A refused choice changed the registry'
+    }
     Test 'missing old package simulator remains repairable' {
         Reset-Registry (Join-Path $fixture 'removed\openxr_simulator.json') $headset $true
         Invoke-WuWaRuntimePlan (Get-WuWaRuntimePlan simulator $root (Get-WuWaOpenXRValues))
@@ -154,7 +175,7 @@ try {
     Test 'stale expected path and unavailable headset are rejected without mutation' {
         Reset-Registry $sim '' $true
         Throws { Assert-WuWaExpectedRuntime $oldSim (Get-WuWaOpenXRValues) } 'runtime changed'
-        Throws { Get-WuWaRuntimePlan headset $root (Get-WuWaOpenXRValues) } 'No saved headset'
+        Throws { Get-WuWaRuntimePlan headset $root (Get-WuWaOpenXRValues) } 'lists no working headset'
         Check ($script:writes -eq 0) 'Rejected request wrote registry'
     }
     Test 'PS5 File handoff preserves an explicit empty expected registration' {

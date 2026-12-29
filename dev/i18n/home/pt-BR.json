@@ -72,7 +72,7 @@
       "Pronto para jogar: Iniciar em VR e Jogar sem VR acima das linhas Jogo, Mod VR e Headset."
     ],
     "caption": "Telas reais do launcher, geradas pelo app em português. Seus caminhos e seu runtime serão diferentes.",
-    "controls": "No jogo, L3 + R3 abre o menu do WuWa VR. As configurações completas do UEVR ficam na página Menu: All settings (classic UEVR menu).",
+    "controls": "No jogo, L3 + R3 abre o menu do WuWa VR. As configurações completas do UEVR: HUD → Mais configurações → Todos os ajustes (menu clássico do UEVR).",
     "guide": "Guia completo de instalação, atualização e recuperação",
     "names": [
       "Instalar",
@@ -122,7 +122,7 @@
     "hold": "Segure L3 e aperte",
     "more": "Gestos",
     "names": "Nomes dos botões",
-    "psNote": "O suporte a PlayStation é experimental.",
+    "psNote": "O suporte a PlayStation é experimental. A partir da versão 4.0.0 você pode passar a maioria para outros botões: no menu do WuWa VR, página Controles, ou no launcher.",
     "freecam": "Com a câmera livre ativa",
     "mouse": "Com o modo HUD / mouse ativo",
     "uevr": "Com o menu do WuWa VR aberto",
@@ -132,6 +132,10 @@
   "faq": {
     "title": "Perguntas",
     "items": [
+      [
+        "Funciona com o Wuthering Waves {game}?",
+        "Sim: a versão {app} foi feita para o {game}. O HUD, os menus, a tela estéreo e o cinema mono foram testados jogando com um headset na cópia do launcher oficial da Kuro. A cópia da Steam do {game} ainda não foi testada: conte para nós como foi. Uma atualização grande do jogo pode quebrar a visão em VR até sair um novo WuWa VR; enquanto isso, use Jogar sem VR."
+      ],
       [
         "Quais headsets funcionam?",
         "O WuWa VR usa OpenXR. Ele foi jogado em um Bigscreen Beyond via SteamVR e em um Quest Pro via SteamVR e via Virtual Desktop, com um controle de Xbox. Outros headsets OpenXR também devem funcionar. O simulador incluído permite testar em uma tela plana."

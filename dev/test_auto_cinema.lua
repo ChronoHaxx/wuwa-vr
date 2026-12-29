@@ -48,6 +48,7 @@ local function fixture()
     engine_class.properties.GameViewport = field("GameViewport", "ObjectProperty")
     viewport_class.properties.World = field("World", "ObjectProperty")
     f.movie, f.story = object(f.movie_class, MOVIE), object(f.story_class, "Story toggle", f.world)
+    f.other = object(f.movie_class, "MediaPlayer /Game/Fixture/Other.Other")
     getter(f.movie_class, "IsPlaying", function() return f.playing end)
     getter(f.movie_class, "IsPaused", function() return f.paused end)
     getter(f.movie_class, "IsPreparing", function() return f.preparing end)
@@ -231,5 +232,13 @@ test("optional require/factory failures retain their actual cause and log once o
         assert(#f.writes == 0 and f.queries == 0)
     end
     package.loaded.wuwa_auto_cinema, package.loaded.wuwa_hud_refresh, package.preload.wuwa_auto_cinema = old_cinema, old_hud, old_preload
+end)
+test("a video of another player is written to the log once and never switches the view", function()
+    local f = fixture(); f.movie_list = {f.other}; f:enable(); f.playing = true
+    for _ = 1, 5 do f:tick() end
+    local found = 0
+    for _, line in ipairs(f.logs) do if tostring(line):find("Fixture/Other", 1, true) then found = found + 1 end end
+    assert(found == 1, "logged " .. found .. " times")
+    assert(f:last().active == 0, "another player's video switched the view")
 end)
 print("PASS: " .. passed .. " auto-cinema detector/integration groups; no native/game writes")

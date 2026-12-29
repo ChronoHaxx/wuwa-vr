@@ -39,6 +39,9 @@ The 3.7 update (30 Sep to 1 Oct 2026) is the worked example used below:
 - the image shrank from 1 GB (3.6, 0x6a74963e) to 181 MB. That is why the routes still
   pinned to 3.6 now log `out-of-image range` or `readable=false`.
 
+The 4.0 update (Dec 2026, 0x6b203acb) kept the UI code and grew the structures it reads. The
+self-port refuses that, so the UI needed its own reviewed table: [UI-4.0-PORT.md](UI-4.0-PORT.md).
+
 ## Day 0: what broke (no build)
 
 1. Launch the current release on the updated game, first on the simulator. Get into the world
@@ -126,6 +129,12 @@ The 3.7 update (30 Sep to 1 Oct 2026) is the worked example used below:
    ```
    The simulation on 3.7 must stay well under 90% of ranges unchanged (44/68 on 17 Nov), the
    share at which the plugin treats a build as 3.8 (`build38()` in `utility/WuWaSelfPort.hpp`).
+   The same for 4.0 (`WuWaLgui40.hpp`, `WuWaRender40.hpp`, `WuWaGodRay40.hpp`), simulated on 3.8
+   (44/78 on 25 Dec):
+   ```powershell
+   # PowerShell, in the repository
+   python launcher\dev\wuwa_self_port_table.py --reviewed40 --image ..\data\game-4.0\client-6b203acb-kuro.bin --header mod\uevr\src\utility\WuWaSelfPortTable40.hpp --simulate ..\data\game-3.8\client-6ae17e03-kuro.bin
+   ```
 6. Rebuild, check-sums, register the candidate, launch on **both** copies:
    `python dev\qa.py session <log> --baseline <day-0 log>`. Every route the old build
    verified must verify again, and no new error kinds may appear.

@@ -1,8 +1,9 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Status','Select','Launch','Restore','GraphicsStatus')][string]$Action='Status',
+    [ValidateSet('Status','Select','Launch','Restore','GraphicsStatus','SettingsChoice')][string]$Action='Status',
     [string]$Id,
     [switch]$ResetToSupplied,
+    [ValidateSet('','current','saved','supplied')][string]$Settings='',
     [string]$DataRoot
 )
 $ErrorActionPreference='Stop'
@@ -16,7 +17,8 @@ if($Action -eq 'Status') {
 }
 if($Action -eq 'Restore') { Restore-WuWaOriginalProfile $context | ConvertTo-Json; return }
 if(-not $Id) { throw 'Select a build ID first.' }
-if($Action -eq 'Select') { Select-WuWaBuild $context $Id -ResetToSupplied:$ResetToSupplied | ConvertTo-Json; return }
+if($Action -eq 'SettingsChoice') { Get-WuWaSettingsChoice $context $Id | ConvertTo-Json -Depth 4; return }
+if($Action -eq 'Select') { Select-WuWaBuild $context $Id -ResetToSupplied:$ResetToSupplied -Settings $Settings | ConvertTo-Json; return }
 Assert-WuWaProfileIdle
 if($DataRoot) { & (Join-Path $PSScriptRoot 'start-wuwa-build.ps1') -Id $Id -NoDialog -DataRoot $context.Data }
 else { & (Join-Path $PSScriptRoot 'start-wuwa-build.ps1') -Id $Id -NoDialog }

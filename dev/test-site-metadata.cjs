@@ -103,7 +103,7 @@ try {
     fs.copyFileSync(path.join(root, file), path.join(fixture, file));
   }
   fs.cpSync(path.join(root, 'dev/i18n'), path.join(fixture, 'dev/i18n'),
-    {recursive: true, filter: file => !file.includes(path.sep + 'work')});
+    {recursive: true, filter: file => !path.relative(root, file).includes(path.sep + 'work')});
   for (const item of JSON.parse(fs.readFileSync(path.join(fixture, 'release/site-media.json'), 'utf8')).media) {
     assert(/^site\/media\/[\w.-]+\.(mp4|webm)$/.test(item.file));
     fs.writeFileSync(path.join(fixture, item.file), 'existence-only video fixture');

@@ -20,14 +20,63 @@ namespace WuWaVR.Manager
             this.moveDirectory = moveDirectory ?? throw new ArgumentNullException(nameof(moveDirectory));
             Root = Path.GetFullPath(root); Paths.NoLinks(Root); Directory.CreateDirectory(Root);
             statePath = Paths.Inside(Root, "manager.json");
-            State = File.Exists(statePath) ? Json.Read<ManagerState>(File.ReadAllText(statePath)) : new ManagerState();
-            if (State == null || State.installed == null) throw new InvalidDataException("Installer state is unreadable; keep it for recovery.");
-            foreach (var item in State.installed) { item.release.Validate(); Folder(item); }
+            if (!File.Exists(statePath) && !File.Exists(statePath + ".bak")) { State = new ManagerState(); return; }
+            try { State = Load(statePath); }
+            catch (Exception error) when (error is InvalidDataException || error is FileNotFoundException || error is ArgumentException || error is InvalidOperationException || error is NullReferenceException)
+            {
+                // Damaged or gone, for example after a power cut: go on with the spare copy. Without one, stop and leave the file alone.
+                try { State = Load(statePath + ".bak"); }
+                catch (Exception) { throw new InvalidDataException("Installer state is unreadable; keep it for recovery.", error); }
+                try
+                {
+                    if (File.Exists(statePath)) File.Copy(statePath, Paths.Inside(Root, "manager.damaged-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".json"), true);
+                    Json.Save(statePath, Json.Read<Dictionary<string, object>>(File.ReadAllText(statePath + ".bak")));
+                }
+                catch (Exception repair) when (repair is IOException || repair is UnauthorizedAccessException) { }
+            }
+        }
+        ManagerState Load(string path)
+        {
+            var state = Json.Read<ManagerState>(File.ReadAllText(path));
+            if (state == null || state.installed == null) throw new InvalidDataException("Installer state is unreadable; keep it for recovery.");
+            foreach (var item in state.installed) { item.release.Validate(); Folder(item); }
+            return state;
         }
         public string Cache { get { return Paths.Inside(Root, "cache"); } }
         public Installed Selected { get { return State.installed.FirstOrDefault(x => x.folder == State.selected); } }
         public string Folder(Installed item) { Paths.Id(item.folder); return Paths.Inside(Root, "versions/" + item.folder); }
-        public void Save() { Json.Save(statePath, State); }
+        // Written over what is in the file, so what a newer launcher keeps there stays. The spare copy is for a damaged file.
+        public void Save()
+        {
+            var all = Json.Read<Dictionary<string, object>>(Json.Write(State));
+            if (File.Exists(statePath))
+            {
+                try { all = Merge(Json.Read<Dictionary<string, object>>(File.ReadAllText(statePath)), all); }
+                catch (Exception error) when (error is ArgumentException || error is InvalidOperationException) { }
+            }
+            Json.Save(statePath, all);
+            try { Json.Save(statePath + ".bak", all); } catch (Exception error) when (error is IOException || error is UnauthorizedAccessException) { }
+        }
+        static Dictionary<string, object> Merge(Dictionary<string, object> old, Dictionary<string, object> now)
+        {
+            if (old == null) return now;
+            var result = new Dictionary<string, object>(old);
+            foreach (var pair in now)
+            {
+                object before; old.TryGetValue(pair.Key, out before);
+                var part = pair.Value as Dictionary<string, object>; var list = pair.Value as System.Collections.ArrayList;
+                if (part != null) result[pair.Key] = Merge(before as Dictionary<string, object>, part);
+                else if (list != null)
+                {
+                    // The installed versions: each one goes with its own older record.
+                    var records = (before as System.Collections.ArrayList ?? new System.Collections.ArrayList()).OfType<Dictionary<string, object>>().ToList();
+                    result[pair.Key] = list.Cast<object>().Select(entry => { var item = entry as Dictionary<string, object>;
+                        return item == null ? entry : Merge(records.FirstOrDefault(r => Json.Text(r, "folder") != "" && Json.Text(r, "folder") == Json.Text(item, "folder")), item); }).ToList();
+                }
+                else result[pair.Key] = pair.Value;
+            }
+            return result;
+        }
         public void Select(Installed item)
         {
             if (!State.installed.Any(x => x.folder == item.folder)) throw new InvalidOperationException("Unknown installed release.");
@@ -225,15 +274,24 @@ namespace WuWaVR.Manager
                 throw new InvalidDataException("Unlisted package file: " + relative);
             }
         }
-        // Remove only files recorded in the verified package. Unknown user files are retained.
+        // Remove only files recorded in the verified package, and only as they were installed: a file the player added
+        // or changed is theirs and stays (as in LauncherUninstall.RemoveVersion); the changed ones are added to `changed`.
         // Callers must first restore the profile/runtime and stop the backend/game.
-        public int Remove(Installed item)
+        public int Remove(Installed item, ICollection<string> changed = null)
         {
             if (!State.installed.Contains(item)) throw new InvalidOperationException("Unknown installed release.");
             string folder = Folder(item);
             var manifest = Json.Read<PackageManifest>(File.ReadAllText(Paths.Inside(folder, "manifest.json")));
             if (manifest == null || manifest.files == null) throw new InvalidDataException("Cannot remove a package without its file receipt.");
-            var files = manifest.files.Keys.Concat(new[] { "manifest.json", "SHA256SUMS.txt" }).Select(p => Paths.Inside(folder, p)).ToList();
+            var files = new List<string>();
+            foreach (var pair in manifest.files)
+            {
+                string path = Paths.Inside(folder, pair.Key);
+                if (!File.Exists(path)) continue;
+                if (String.Equals(RepoClient.Hash(path), pair.Value, StringComparison.OrdinalIgnoreCase)) files.Add(path);
+                else if (changed != null) changed.Add(path);
+            }
+            files.AddRange(new[] { "manifest.json", "SHA256SUMS.txt" }.Select(p => Paths.Inside(folder, p)));
             string removalId = "remove-" + Guid.NewGuid().ToString("N");
             string removal = Paths.Inside(Root, removalId); Directory.CreateDirectory(removal);
             var moved = new List<KeyValuePair<string, string>>();

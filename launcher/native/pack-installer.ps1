@@ -115,7 +115,7 @@ foreach ($name in @('README.txt', 'TEST THIS.txt', 'LICENSE.txt', 'THIRD-PARTY-N
 }
 $sdkVersion = Assert-ProductVersion (Join-Path $build 'Velopack.dll') $ExpectedSdkVersion
 $jsonVersion = Assert-ProductVersion (Join-Path $build 'Newtonsoft.Json.dll') $ExpectedJsonVersion
-$toolHelp = Invoke-Vpk @('--help', '--skip-updates', '--legacyConsole') 30000
+$toolHelp = Invoke-Vpk @('--help', '--skip-updates', '--legacyConsole') 180000
 if ($toolHelp.ExitCode -ne 0) { throw "vpk help failed ($($toolHelp.ExitCode)): $($toolHelp.Stderr)" }
 # vpk 1.2.161 has no --version switch; its help header is the supported version output.
 $toolVersionMatch = [regex]::Match($toolHelp.Stdout, 'Velopack CLI ([0-9]+\.[0-9]+\.[0-9]+)(?:\+[0-9A-Za-z.-]+)?,')

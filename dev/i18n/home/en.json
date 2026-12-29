@@ -72,7 +72,7 @@
       "Ready to play: Launch in VR and Play without VR above the Game, VR mod and Headset rows."
     ],
     "caption": "Actual launcher screens, rendered from the app in English. Your paths and runtime will differ.",
-    "controls": "In game, L3 + R3 opens the WuWa VR menu. UEVR's full settings are on its Menu page: All settings (classic UEVR menu).",
+    "controls": "In game, L3 + R3 opens the WuWa VR menu. UEVR's full settings: HUD → More settings → All settings (classic UEVR menu).",
     "guide": "Full setup, update and recovery guide",
     "names": [
       "Install",
@@ -122,7 +122,7 @@
     "hold": "Hold L3, then press",
     "more": "Gestures",
     "names": "Button names",
-    "psNote": "PlayStation support is experimental.",
+    "psNote": "PlayStation support is experimental. From version 4.0.0 you can move most of these to other buttons: in the WuWa VR menu on the Controls page, or in the launcher.",
     "freecam": "While freecam is on",
     "mouse": "While HUD / mouse mode is on",
     "uevr": "With the WuWa VR menu open",
@@ -132,6 +132,10 @@
   "faq": {
     "title": "Questions",
     "items": [
+      [
+        "Does it work with Wuthering Waves {game}?",
+        "Yes: version {app} is made for {game}. Its HUD, menus, stereo screen and mono theatre were played in a headset on the official Kuro launcher copy. The Steam copy of {game} has not been tried yet, so tell us how it goes. A big game update can break the VR view until a new WuWa VR is out; until then, use Play without VR."
+      ],
       [
         "Which headsets work?",
         "WuWa VR uses OpenXR. It has been played on a Bigscreen Beyond through SteamVR, and on a Quest Pro through SteamVR and through Virtual Desktop, with an Xbox controller. Other OpenXR headsets should work too. The bundled simulator lets you try it on a flat screen."

@@ -1,19 +1,16 @@
 # Site tracking plan
 
-**Status: signed off 23 Nov 2026.** Hazimi chose the provider (Cloudflare) and
-the visitor count (daily hash) for all four of his apps, and delegated the
-rest of the sign-off to Claude ("do them all for me"). The decisions taken on
-that basis are listed under [Sign-off](#sign-off). Any change to events or
+**Status: signed off 23 Nov 2026.** The owner chose the provider (Cloudflare) and
+the visitor count (daily hash), and delegated the rest of the sign-off to
+Claude. The decisions taken on that basis are listed under [Sign-off](#sign-off). Any change to events or
 properties updates this file first, in the same pull request.
 
 Layer 1 (download counts) needs no tracking; see [METRICS.md](METRICS.md).
 The launcher is covered in [LAUNCHER-METRICS-PROPOSAL.md](LAUNCHER-METRICS-PROPOSAL.md).
 
-This plan follows the shared contract in THE FINALS Outfit Studio's plan
-(`docs/analytics-tracking-plan.md` in ChronoHaxx/the-finals-outfit, PR #90) and
-its collector, `usage-counter` (`workers/usage-counter/` there, Analytics Engine
-dataset `usage_events`): the same naming scheme, envelope, visitor definition
-and opt-out. Release downloads stay on the GitHub API (layer 1); only the
+Events go to `usage-counter`, a small collector the owner runs (a Cloudflare
+Worker with the Analytics Engine dataset `usage_events`), and follow its naming
+scheme, envelope, visitor definition and opt-out. Release downloads stay on the GitHub API (layer 1); only the
 site's events go through the collector.
 
 ## Rules
@@ -63,7 +60,7 @@ each step (e.g. 1,000 landing views, 120 installer clicks, 90 installer
 downloads, 70 guide views). People who arrive by a direct GitHub link skip the
 site's steps, so a step can exceed the one before it.
 
-## Naming scheme (shared with the portfolio, Outfit Studio and WuWa Studio)
+## Naming scheme
 
 - Event names: `object_action`, snake_case, verb in the past tense: `download_clicked`, `video_played`.
 - Names never include the app's name; the envelope carries `app`.
@@ -121,13 +118,12 @@ collector drops any event whose properties are not exactly its listed ones.
 ## Registering with the collector
 
 The collector accepts an app only once it is listed in `APPS` in
-`workers/usage-counter/src/schema.ts` (the-finals-outfit). WuWa VR is
-registered there as of ChronoHaxx/the-finals-outfit@f6540a2 (PR #90), with the
-entry below. Every payload the site produces was run through that commit's own
+the collector's `schema.ts`. WuWa VR is registered there with the
+entry below. Every payload the site produces was run through its own
 `readEnvelope` and `checkEvent`, unmodified: 39 events from three pages
 (phone, tablet and desktop) all accepted, and a foreign origin rejected.
-Both apps post from `https://chronohaxx.github.io`, so `app` is self-declared;
-only Hazimi's sites live on that origin.
+`app` is self-declared: any page on `https://chronohaxx.github.io` could send
+it, and only the owner's pages live on that origin.
 
 ```ts
 // WuWa VR guide site (github.com/ChronoHaxx/wuwa-vr, docs/TRACKING-PLAN.md). A multi-page site: one app_loaded per
@@ -228,8 +224,8 @@ copied from query output with the date range, never estimated.
 
 ## Sign-off
 
-- Provider: Cloudflare Web Analytics + shared Worker collector writing to Analytics Engine. *Hazimi, 23 Nov 2026.*
-- Visitor count: daily hash, for all four apps. *Hazimi, 23 Nov 2026 (in the WuWa Studio session).*
-- Events: all ten rows above, aligned to the shared past-tense naming. *Claude, delegated by Hazimi, 23 Nov 2026.*
-- Privacy note wording: as above. *Claude, delegated by Hazimi, 23 Nov 2026.*
+- Provider: Cloudflare Web Analytics + shared Worker collector writing to Analytics Engine. *The owner, 23 Nov 2026.*
+- Visitor count: daily hash. *The owner, 23 Nov 2026.*
+- Events: all ten rows above, aligned to the shared past-tense naming. *Claude, delegated by the owner, 23 Nov 2026.*
+- Privacy note wording: as above. *Claude, delegated by the owner, 23 Nov 2026.*
 - Contact route: GitHub issues, as on the rest of the site. *Claude, delegated.*

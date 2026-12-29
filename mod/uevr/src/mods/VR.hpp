@@ -387,9 +387,11 @@ public:
         return !m_wuwa_ui_window_size->value() && m_wuwa_ui_story_window_size->value();
     }
     // HUD page "Character screen in the taller layout" (test 17g): the character screen's
-    // floor reflection only updates in the taller layout, because the game decides it from
-    // the same GetViewportSize call (return RVA 0xe0d438) that lays out the 16:9 UI. With
+    // floor reflection was seen to update only in the taller layout. The one caller of
+    // GetViewportSize that test 17e blamed (return RVA 0xe0d938) is mostly our own HUD refresh
+    // script, so the real link is unknown (docs/REFERENCE.md, WuWaMirrorSwitch.hpp). With
     // 16:9 chosen, the taller layout is used while the camera is at that screen's showroom.
+    bool corrects_wuwa_mirrors() const { return m_wuwa_planar_eye_parameters->value(); }
     bool wants_character_screen_layout() const {
         return m_wuwa_ui_window_size->value() && m_wuwa_ui_character_tall->value();
     }
@@ -414,6 +416,16 @@ public:
 
     bool is_wuwa_native_frame_timing_enabled() const {
         return wuwa_test::is_wuwa() && m_wuwa_native_frame_timing->value();
+    }
+
+    // Stereo screen and mono theatre: finish the panel's GPU work before SteamVR may show it.
+    bool is_wuwa_screen_wait_enabled() const {
+        return wuwa_test::is_wuwa() && m_wuwa_screen_wait->value();
+    }
+
+    // The same guarantee without stopping the GPU: each picture shows one frame later (WuWaPanelRelease.hpp).
+    bool is_wuwa_screen_next_frame_enabled() const {
+        return wuwa_test::is_wuwa() && m_wuwa_screen_next_frame->value();
     }
 
     bool is_wuwa_early_stereo_views_enabled() const {
@@ -874,6 +886,11 @@ private:
         return e;
     }
 
+    // The runtime object holds some of the player's settings (the resolution scale). A restart makes a new one, which must
+    // go on with them: its defaults would be saved as the player's within two seconds.
+    utility::Config m_openxr_settings{};
+    void keep_openxr_settings();
+
     std::optional<std::string> reinitialize_openxr() {
         spdlog::info("Reinitializing OpenXR");
         std::scoped_lock _{m_openvr_mtx};
@@ -884,6 +901,7 @@ private:
             m_d3d11.openxr().destroy_swapchains();
         }
 
+        keep_openxr_settings();
         m_openxr.reset();
         m_runtime.reset();
         m_runtime = std::make_shared<VRRuntime>();
@@ -1123,8 +1141,9 @@ private:
 
     // Aim method and movement orientation are not the same thing, but they can both have the same options
     const ModCombo::Ptr m_aim_method{ ModCombo::create(generate_name("AimMethod"), s_aim_method_names, AimMethod::GAME) };
+    // The one L3 + R3 goes back to. Saved, because the switched-off state is saved too.
+    const ModInt32::Ptr m_aim_method_before{ ModInt32::create(generate_name("WuWaAimMethodBefore"), AimMethod::GAME) };
     const ModCombo::Ptr m_movement_orientation{ ModCombo::create(generate_name("MovementOrientation"), s_aim_method_names, AimMethod::GAME) };
-    AimMethod m_previous_aim_method{ AimMethod::GAME };
     const ModToggle::Ptr m_aim_use_pawn_control_rotation{ ModToggle::create(generate_name("AimUsePawnControlRotation"), false) };
     const ModToggle::Ptr m_aim_modify_player_control_rotation{ ModToggle::create(generate_name("AimModifyPlayerControlRotation"), false) };
     const ModToggle::Ptr m_aim_multiplayer_support{ ModToggle::create(generate_name("AimMPSupport"), false) };
@@ -1241,12 +1260,13 @@ private:
         bool decoupled_pitch_ui_adjust{true};
     };
     std::array<CameraData, 3> m_camera_datas{};
-    void save_cameras();
     void load_cameras();
     void load_camera(int index);
     void save_camera(int index);
 
 public:
+    void save_cameras();
+
     VR() {
         m_options = {
             *m_rendering_method,
@@ -1283,6 +1303,7 @@ public:
             *m_snapturn_angle,
             *m_controller_pitch_offset,
             *m_aim_method,
+            *m_aim_method_before,
             *m_movement_orientation,
             *m_aim_use_pawn_control_rotation,
             *m_aim_modify_player_control_rotation,
@@ -1347,10 +1368,13 @@ public:
             *m_wuwa_stereo_translucency,
             *m_wuwa_kuro_water_stereo,
             *m_wuwa_hide_kuro_reflections,
+            *m_wuwa_god_ray_fix,
             *m_wuwa_god_ray_camera,
             *m_wuwa_god_ray_scale,
             *m_wuwa_god_ray_shear,
             *m_wuwa_native_frame_timing,
+            *m_wuwa_screen_wait,
+            *m_wuwa_screen_next_frame,
             *m_wuwa_early_stereo_views,
             *m_wuwa_stereo_base_pose,
             *m_lerp_camera_pitch,
@@ -1435,10 +1459,12 @@ private:
         std::make_unique<TransientInt32>(generate_name("WuWaUiViewportCallers"), 511) };
     const ModToggle::Ptr m_wuwa_lgui_menu_redirect{ ModToggle::create(generate_name("WuWaLguiMenuRedirect"), false) };
     const ModToggle::Ptr m_wuwa_world_labels{ ModToggle::create(generate_name("WuWaWorldLabelsStereo"), false) };
-    const ModToggle::Ptr m_wuwa_planar_eye_parameters{ ModToggle::create(generate_name("WuWaPlanarEyeParameters"), false) };
+    const ModToggle::Ptr m_wuwa_planar_eye_parameters{ ModToggle::create(generate_name("WuWaPlanarEyeParameters"), true) };
     const ModToggle::Ptr m_wuwa_stereo_translucency{ ModToggle::create(generate_name("WuWaStereoTranslucency"), false) };
     const ModToggle::Ptr m_wuwa_kuro_water_stereo{ ModToggle::create(generate_name("WuWaKuroWaterStereo"), false) };
     const ModToggle::Ptr m_wuwa_hide_kuro_reflections{ ModToggle::create(generate_name("WuWaHideKuroReflections"), false) };
+    // The god-ray correction as a whole, in the menu. Off leaves the game's own pass unchanged.
+    const ModToggle::Ptr m_wuwa_god_ray_fix{ ModToggle::create(generate_name("WuWaGodRayFix"), true) };
     // View the storm-sky god-ray pass renders with in VR (WuWaGodRay.hpp): 0 game, 1 eye, 2 game without head,
     // 3 eye frustum (default, the fix), 4 eye FOV. Scale and shear multiply the mode 3/4 terms. Hidden, for
     // diagnostics; the key replaces WuWaGodRayCamera, which test profiles saved as 0.
@@ -1447,6 +1473,8 @@ private:
     const ModSlider::Ptr m_wuwa_god_ray_scale{ ModSlider::create(generate_name("WuWaGodRayScale"), 0.25f, 4.0f, 1.0f) };
     const ModSlider::Ptr m_wuwa_god_ray_shear{ ModSlider::create(generate_name("WuWaGodRayShear"), -4.0f, 4.0f, 1.0f) };
     const ModToggle::Ptr m_wuwa_native_frame_timing{ ModToggle::create(generate_name("WuWaNativeFrameTiming"), false) };
+    const ModToggle::Ptr m_wuwa_screen_wait{ ModToggle::create(generate_name("WuWaScreenWait"), true) };
+    const ModToggle::Ptr m_wuwa_screen_next_frame{ ModToggle::create(generate_name("WuWaScreenNextFrame"), false) };
     const ModToggle::Ptr m_wuwa_early_stereo_views{ ModToggle::create(generate_name("WuWaEarlyStereoViews"), false) };
     const ModToggle::Ptr m_wuwa_stereo_base_pose{ ModToggle::create(generate_name("WuWaStereoBasePose"), true) };
     bool m_controller_test_mode{false};

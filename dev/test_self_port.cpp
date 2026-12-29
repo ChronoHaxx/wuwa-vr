@@ -17,6 +17,9 @@
 #include "../mod/uevr/src/utility/WuWaSelfPortCore.hpp"
 #include "../mod/uevr/src/utility/WuWaLgui38.hpp"
 #include "../mod/uevr/src/utility/WuWaRender38.hpp"
+#include "../mod/uevr/src/utility/WuWaLgui40.hpp"
+#include "../mod/uevr/src/utility/WuWaRender40.hpp"
+#include "../mod/uevr/src/utility/WuWaGodRay40.hpp"
 
 namespace fs = std::filesystem;
 namespace port = wuwa_self_port;
@@ -91,14 +94,15 @@ struct Shifted final : port::Memory {
     }
 };
 
-static wuwa_build_38::Build sibling(const port::Memory& m, const port::Result& r) {
-    wuwa_build_38::Build b{0x6ae17bd7};
-    b.map = [&r](uint32_t rva38) -> std::optional<uint32_t> {
-        const auto it = r.sites.find(rva38);
+template<class Build = wuwa_build_38::Build>
+static Build sibling(const port::Memory& m, const port::Result& r, const port::TableView& table = port::reviewed38_table) {
+    Build b{0x6ae17bd7};
+    b.map = [&r](uint32_t rva) -> std::optional<uint32_t> {
+        const auto it = r.sites.find(rva);
         return it == r.sites.end() ? std::nullopt : std::optional<uint32_t>{it->second.live};
     };
-    b.unchanged = [&m, &r](uint32_t rva38, uint32_t size, uint64_t hash38) {
-        return port::range_unchanged(m, r, rva38, size, hash38, port::reviewed38_table);
+    b.unchanged = [&m, &r, &table](uint32_t rva, uint32_t size, uint64_t hash) {
+        return port::range_unchanged(m, r, rva, size, hash, table);
     };
     return b;
 }
@@ -188,8 +192,108 @@ static void reviewed38(const fs::path& data) {
     }
 }
 
+// The reviewed 4.0 tables reached through the 4.0 self-port table (WuWaSelfPortTable40.hpp): what a Steam player, another
+// region's client or a hotfix of 4.0 gets. Only one 4.0 build is captured, so the moved copy stands in for them.
+static void reviewed40(const fs::path& data) {
+    using Build = wuwa_build_40::Build;
+    const auto& table = port::reviewed40_table;
+    CHECK(table.reference_timestamp == wuwa_build_40::timestamp, "4.0 table is not from the reviewed build");
+    const auto no_read = [](uint32_t, std::span<uint8_t>) { return false; };
+    {   // A Build with no scan is the exact-build rule as before, and 3.8 and 4.0 never answer for each other.
+        const Build exact{wuwa_build_40::timestamp}, other{0x6b203acc}, old{wuwa_build_38::timestamp};
+        CHECK(exact.reviewed() && exact.family() && !exact.sibling(), "reviewed 4.0 build not recognised");
+        CHECK(!other.family() && !wuwa_lgui_40::address(other, 0x410bfc0) && !wuwa_render_40::address(other, 0x3d86450) &&
+            !wuwa_god_ray_40::locate(other, no_read), "an unscanned build inherited 4.0");
+        CHECK(!old.family() && !wuwa_build_38::Build{wuwa_build_40::timestamp}.family(), "3.8 and 4.0 mixed up");
+        for (const auto& s : wuwa_lgui_40::sites) CHECK(wuwa_lgui_40::address(exact, s.reference) == s.live, "UI site %x", s.reference);
+        for (const auto& s : wuwa_render_40::sites) CHECK(wuwa_render_40::address(exact, s.reference) == s.live, "render site %x", s.reference);
+        CHECK(wuwa_lgui_40::listed(0x7feada8) && wuwa_render_40::listed(0x3f8a510) && !wuwa_lgui_40::listed(0x1234), "listed references");
+    }
+    Capture c40;
+    if (!load(data / "game-4.0/client-6b203acb-kuro.bin", c40)) { std::printf("4.0: capture not found, skipped\n"); return; }
+    const size_t sites = table.sites.size(), ranges = table.ranges.size();
+    {   // On the reviewed build itself (the forced-scan case): everything maps to itself.
+        const auto r = port::locate(c40, table);
+        size_t moved = 0;
+        for (const auto& [ref, m] : r.sites) moved += m.live != ref;
+        CHECK(r.sites.size() == sites && moved == 0, "4.0 on itself: %zu/%zu sites, %zu moved", r.sites.size(), sites, moved);
+        CHECK(r.ranges_ok == ranges, "4.0 on itself: %u/%zu ranges", r.ranges_ok, ranges);
+    }
+    {   // Moved: every site at +shift, every reviewed range accepted there.
+        constexpr uint32_t shift = 0x1000;
+        Shifted moved{c40, shift};
+        const auto t0 = GetTickCount64();
+        const auto r = port::locate(moved, table);
+        const auto ms = GetTickCount64() - t0;
+        size_t off = 0;
+        for (const auto& [ref, m] : r.sites) off += m.live != ref + shift;
+        CHECK(r.sites.size() == sites && off == 0, "4.0 moved: %zu/%zu sites, %zu not at +shift", r.sites.size(), sites, off);
+        CHECK(r.ranges_ok == ranges, "4.0 moved: %u/%zu ranges", r.ranges_ok, ranges);
+        const auto b = sibling<Build>(moved, r, table);
+        CHECK(b.sibling() && b.family() && !b.reviewed(), "moved build is not a 4.0 sibling");
+        size_t ui_ok = 0, render_ok = 0;
+        for (const auto& x : wuwa_lgui_40::ranges) {
+            ui_ok += wuwa_lgui_40::check(b, x.reference, x.reference_size, x.reference_hash, no_read) == true;
+            CHECK(wuwa_lgui_40::address(b, x.reference) == x.live + shift, "4.0 UI %x not at +shift", x.reference);
+        }
+        for (const auto& x : wuwa_render_40::ranges) {
+            render_ok += wuwa_render_40::check(b, x.reference, x.reference_size, x.reference_hash, no_read) == true;
+            CHECK(wuwa_render_40::address(b, x.reference) == x.live + shift, "4.0 render %x not at +shift", x.reference);
+        }
+        // The hook places inside ranges, the return address, and all three vtables move too.
+        for (const auto& s : wuwa_lgui_40::sites) CHECK(wuwa_lgui_40::address(b, s.reference) == s.live + shift, "4.0 UI site %x not at +shift", s.reference);
+        for (const auto& s : wuwa_render_40::sites) CHECK(wuwa_render_40::address(b, s.reference) == s.live + shift, "4.0 render site %x not at +shift", s.reference);
+        CHECK(ui_ok == wuwa_lgui_40::ranges.size(), "4.0 UI ranges on the moved build: %zu/%zu", ui_ok, wuwa_lgui_40::ranges.size());
+        CHECK(render_ok == wuwa_render_40::ranges.size(), "4.0 render ranges on the moved build: %zu/%zu", render_ok, wuwa_render_40::ranges.size());
+        CHECK(wuwa_god_ray_40::locate(b, no_read) == wuwa_god_ray_40::pass + shift, "god-ray pass not at +shift");
+        CHECK(b.at(wuwa_render_40::clv_site) == wuwa_render_40::clv_site + shift, "4.0 far-lighting site not at +shift");
+        CHECK(wuwa_lgui_40::check(b, wuwa_lgui_40::ranges[0].reference, wuwa_lgui_40::ranges[0].reference_size,
+            wuwa_lgui_40::ranges[0].reference_hash ^ 1, no_read) == false, "4.0: a changed source contract was accepted");
+        std::printf("4.0 table: %zu sites, %zu ranges; moved +0x%x: %zu/%zu sites, %u/%zu ranges, UI %zu/%zu, render %zu/%zu, %llu ms\n",
+            sites, ranges, shift, r.sites.size(), sites, r.ranges_ok, ranges, ui_ok, wuwa_lgui_40::ranges.size(), render_ok,
+            wuwa_render_40::ranges.size(), (unsigned long long)ms);
+    }
+    {   // A hotfix that changes one compared byte in a function: that one alone is refused, the build still counts as 4.0.
+        Capture changed = c40;
+        const auto flip = [&](uint32_t live, uint32_t size) {
+            const auto& tr = *std::find_if(port::table40::ranges, std::end(port::table40::ranges),
+                [&](const auto& x) { return x.rva == live && x.size == size; });
+            std::vector<bool> masked(size);
+            for (uint16_t i = 0; i < tr.fields; ++i)
+                for (uint8_t k = 0; k < port::table40::fields[tr.first_field + i].length; ++k)
+                    masked[port::table40::fields[tr.first_field + i].offset + k] = true;
+            uint32_t at = size - 1;
+            while (at && masked[at]) --at;
+            changed.bytes[live + at] ^= 0x01;
+        };
+        flip(wuwa_god_ray_40::pass, wuwa_god_ray_40::size);
+        flip(wuwa_render_40::ranges[0].live, wuwa_render_40::ranges[0].size);
+        Shifted moved{changed, 0x1000};
+        const auto r = port::locate(moved, table);
+        const auto b = sibling<Build>(moved, r, table);
+        CHECK(size_t(r.ranges_ok) == ranges - 2, "two changed functions: %u/%zu ranges", r.ranges_ok, ranges);
+        CHECK(!wuwa_god_ray_40::locate(b, no_read), "a changed god-ray pass was accepted");
+        const auto& first = wuwa_render_40::ranges[0];
+        const auto& second = wuwa_render_40::ranges[1];
+        CHECK(wuwa_render_40::check(b, first.reference, first.reference_size, first.reference_hash, no_read) == false, "a changed 4.0 range was accepted");
+        CHECK(wuwa_render_40::check(b, second.reference, second.reference_size, second.reference_hash, no_read) == true, "one changed range refused its neighbours");
+    }
+    // No other version may pass for 4.0, nor 4.0 for 3.8 (the plugin requires 90% of ranges unchanged).
+    const auto other = [&](const fs::path& path, const port::TableView& view, const char* what) {
+        Capture c;
+        if (!load(path, c)) return;
+        const auto r = port::locate(c, view);
+        CHECK(size_t(r.ranges_ok) * 10 < view.ranges.size() * 9, "%s: %u/%zu ranges", what, r.ranges_ok, view.ranges.size());
+        std::printf("%s 0x%x: %u/%zu ranges unchanged (needs 90%% to count)\n", what, c.timestamp, r.ranges_ok, view.ranges.size());
+    };
+    other(data / "game-3.8/client-6ae17e03-kuro.bin", table, "4.0 table on 3.8");
+    other(data / "game-3.7-6ace6377/client-6ace6377-kuro.bin", table, "4.0 table on 3.7");
+    other(data / "game-4.0/client-6b203acb-kuro.bin", port::reviewed38_table, "3.8 table on 4.0");
+}
+
 int main() {
     synthetic();
+    reviewed40(fs::path{"../data"});
     reviewed38(fs::path{"../data"});
     const auto data = fs::path{"../data"};
     const auto reference = data / "game-3.7-6ace6377/client-6ace6377-kuro.bin";

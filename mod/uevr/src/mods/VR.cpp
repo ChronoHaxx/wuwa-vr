@@ -25,15 +25,28 @@
 
 #include "utility/Logging.hpp"
 #include "utility/WuWaTestControl.hpp"
+#include "utility/WuWaViewDetail.hpp"
 #include "utility/WuWaStereoComparison.hpp"
 #include "utility/WuWaMonoNativeProjection.hpp"
 #include "utility/WuWaRunMarker.hpp"
 #include "utility/WuWaNearClip.hpp"
 #include "utility/WuWaInputActivity.hpp"
+#include "utility/WuWaAutoSave.hpp"
+#include "utility/WuWaSettingsFile.hpp"
 
 #include "VR.hpp"
 #include "WindowMode.hpp"
 #include "mods/vr/WuWaVrMenuHost.hpp"
+
+namespace {
+// for_a_while: only to compare. config.txt keeps the player's own value, also when the game ends in the middle.
+template <class Setting, class Value>
+void set_for_test(Setting& setting, Value value, bool for_a_while) {
+    const auto set = [&] { setting.value() = value; };
+    if (for_a_while) wuwa_auto_save::temporary().hold(setting.get_config_name(), [&] { return setting.get(); }, set);
+    else wuwa_auto_save::temporary().write(setting.get_config_name(), set);
+}
+}
 
 std::shared_ptr<VR>& VR::get() {
     //static std::shared_ptr<VR> instance = std::make_shared<VR>();
@@ -255,6 +268,17 @@ std::optional<std::string> VR::initialize_openvr_input() {
     return std::nullopt;
 }
 
+void VR::keep_openxr_settings() {
+    m_openxr_settings = {};
+    if (m_openxr != nullptr && m_openxr->loaded) {
+        m_openxr->on_config_save(m_openxr_settings);
+        return;
+    }
+    // It never started, for example without a headset, so it never got the player's settings.
+    const auto file = wuwa_settings_file::load(Framework::get_persistent_dir("config.txt"), wuwa_settings_file::Backup::use);
+    for (const auto& [key, value] : file.values) m_openxr_settings.set(key, value);
+}
+
 std::optional<std::string> VR::initialize_openxr() {
     ZoneScopedN(__FUNCTION__);
 
@@ -265,6 +289,7 @@ std::optional<std::string> VR::initialize_openxr() {
     reset_sightseeing();
     m_openxr.reset();
     m_openxr = std::make_shared<runtimes::OpenXR>();
+    for (IModValue& option : m_openxr->options) option.config_load(m_openxr_settings, false); // empty at the first start
 
     spdlog::info("[VR] Initializing OpenXR");
 
@@ -985,7 +1010,7 @@ void VR::draw_sightseeing_menu() {
     const auto label = wuwa_l10n::label("VR controllers on (this launch)");
     if (ImGui::Checkbox(label.c_str(), &on)) set_sightseeing_on(on, "menu");
     if (!on && m_controllers_allowed->value())
-        wuwa_ui::TextWrapped("The hold gesture is unavailable while Enable motion-controller input is on; use this checkbox.");
+        wuwa_ui::TextWrapped("The hold gesture is unavailable while Allow VR motion-controller input is on; use this checkbox.");
     else
         wuwa_ui::TextWrapped("Or hold the left Menu button for 1 second to turn them on or off; a buzz confirms. A quick press is still Start. Controllers without a Menu button (such as Index): while off, hold both stick clicks for 1 second to turn them on.");
 
@@ -1890,6 +1915,8 @@ void VR::on_pre_calculate_stereo_view_offset(void* stereo_device, const int32_t 
 void VR::on_pre_viewport_client_draw(void* viewport_client, void* viewport, void* canvas){
     ZoneScopedN(__FUNCTION__);
 
+    m_wuwa_controls.find_player_ids(); // before the scripts, which hide what it finds in this same call
+
     if (m_custom_z_near_enabled->value()) {
         SPDLOG_INFO_ONCE("Attempting to set custom z near");
         wuwa_near_clip::applier.release();
@@ -1926,8 +1953,11 @@ void VR::update_hmd_state(bool from_view_extensions, uint32_t frame_count) {
 
         // Forcefully disable r.HZBOcclusion, it doesn't work with native stereo mode (sometimes)
         // Except when the user sets it to 1 with the CVar Manager, we need to respect that
-        if (m_disable_hzbocclusion->value() && !is_hzbo_frozen_by_cvm) {
+        // WuWaViewDetail holds it at 1 for both eyes with Native Stereo Fix, where each eye has its own history.
+        if (m_disable_hzbocclusion->value() && !is_hzbo_frozen_by_cvm && !wuwa_view_detail::holds_hidden_check()) {
             const auto r_hzb_occlusion_value = sdk::get_cvar_int(L"Renderer", L"r.HZBOcclusion");
+            if (wuwa_test::is_wuwa() && r_hzb_occlusion_value)
+                SPDLOG_INFO_ONCE("[WuWaDetail] r.HZBOcclusion from the game: {}", *r_hzb_occlusion_value);
 
             // Only set it once, otherwise we'll be spamming a Set call every frame
             if (r_hzb_occlusion_value && *r_hzb_occlusion_value != 0) {
@@ -2212,20 +2242,23 @@ void VR::on_config_save(utility::Config& cfg) {
 
     m_overlay_component.on_config_save(cfg);
     m_wuwa_controls.on_config_save(cfg);
-
-    // Save camera offsets
-    save_cameras();
+    // Framework::save_config saves the camera slots: this function is also asked every second what would be saved.
 }
 
 void VR::load_cameras() try {
     ZoneScopedN(__FUNCTION__);
 
     const auto cameras_txt = Framework::get_persistent_dir("cameras.txt");
+    if (!wuwa_settings_file::finish(std::chrono::seconds{1})) return; // memory is newer than the file
 
     if (std::filesystem::exists(cameras_txt)) {
-        spdlog::info("[VR] Loading camera offsets from {}", cameras_txt.string());
+        spdlog::info("[VR] Loading camera offsets");
 
-        utility::Config cfg{cameras_txt.string()};
+        const auto file = wuwa_settings_file::load(cameras_txt, wuwa_settings_file::Backup::use);
+        wuwa_settings_file::cameras_read = file.state != wuwa_settings_file::State::unreadable;
+        if (!wuwa_settings_file::cameras_read) spdlog::error("[VR] cameras.txt cannot be read: nothing is saved over it");
+        utility::Config cfg{};
+        for (const auto& [key, value] : file.values) cfg.set(key, value);
 
         for (auto i = 0; i < m_camera_datas.size(); i++) {
             auto& data = m_camera_datas[i];
@@ -2303,9 +2336,14 @@ void VR::save_cameras() try {
 
     const auto cameras_txt = Framework::get_persistent_dir("cameras.txt");
 
-    spdlog::info("[VR] Saving camera offsets to {}", cameras_txt.string());
+    if (!wuwa_settings_file::cameras_read) {
+        load_cameras(); // the offsets in memory are defaults, not the player's
+        if (!wuwa_settings_file::cameras_read) return;
+    }
 
-    utility::Config cfg{cameras_txt.string()};
+    spdlog::info("[VR] Saving camera offsets");
+
+    utility::Config cfg{};
 
     for (auto i = 0; i < m_camera_datas.size(); i++) {
         const auto& data = m_camera_datas[i];
@@ -2317,7 +2355,9 @@ void VR::save_cameras() try {
         cfg.set<bool>(std::format("decoupled_pitch_ui_adjust{}", i), m_camera_datas[i].decoupled_pitch_ui_adjust);
     }
 
-    cfg.save(cameras_txt.string());
+    wuwa_settings_file::save_later(cameras_txt, cfg.get_key_values(), wuwa_settings_file::Backup::use, {}, [](bool saved) {
+        if (!saved) spdlog::error("[VR] Camera offsets not saved: the old file is unchanged");
+    });
 } catch(...) {
     spdlog::error("[VR] Failed to save camera offsets");
 }
@@ -2409,7 +2449,7 @@ void VR::on_frame() {
     const bool translucent_candidate=wuwa_test::stereo_candidate_value(1,m_wuwa_stereo_translucency->value());
     const bool hide_reflections=wuwa_test::stereo_candidate_value(2,m_wuwa_hide_kuro_reflections->value());
     wuwa_planar_probe::configure_correction(wuwa_serial_stereo && planar_candidate);
-    wuwa_god_ray::configure(wuwa_native_stereo, m_wuwa_god_ray_camera->value(), m_wuwa_god_ray_scale->value(),
+    wuwa_god_ray::configure(wuwa_native_stereo && m_wuwa_god_ray_fix->value(), m_wuwa_god_ray_camera->value(), m_wuwa_god_ray_scale->value(),
         m_wuwa_god_ray_shear->value());
     wuwa_reflection_capture::configure(wuwa_native_stereo && is_native_stereo_fix_enabled() &&
         is_native_stereo_fix_same_pass_enabled() && planar_candidate);
@@ -2441,7 +2481,7 @@ void VR::on_frame() {
 
         if (std::chrono::steady_clock::now() - m_xinput_context.headlocked_begin >= std::chrono::seconds(1)) {
             if (m_aim_method->value() == VR::AimMethod::GAME) {
-                m_aim_method->value() = m_previous_aim_method;
+                m_aim_method->value() = m_aim_method_before->value();
             } else {
                 m_aim_method->value() = VR::AimMethod::GAME; // turns it off
             }
@@ -2449,9 +2489,9 @@ void VR::on_frame() {
             m_xinput_context.headlocked_begin_held = false;
         } else {
             if (m_aim_method->value() != VR::AimMethod::GAME) {
-                m_previous_aim_method = (VR::AimMethod)m_aim_method->value();
-            } else if (m_previous_aim_method == VR::AimMethod::GAME) {
-                m_previous_aim_method = VR::AimMethod::HEAD; // so it will at least be something
+                m_aim_method_before->value() = m_aim_method->value();
+            } else if (m_aim_method_before->value() == VR::AimMethod::GAME) {
+                m_aim_method_before->value() = VR::AimMethod::HEAD; // so it will at least be something
             }
         }
 
@@ -2835,7 +2875,7 @@ void VR::on_draw_sidebar_entry(std::string_view name) {
     const auto draw_view_modes = [&] {
         int presentation = is_using_mono_theatre() ? 2 : is_using_2d_screen() ? 1 : 0;
         const char* choices[] = {"Immersive VR", "Stereo screen (3D depth)", "Mono theatre (flat 2D)"};
-        if (wuwa_ui::Combo("View", &presentation, choices, 3)) {
+        if (wuwa_ui::Combo("View mode", &presentation, choices, 3)) {
             if (presentation == 2) set_mono_theatre_manually(true);
             else {
                 set_mono_theatre_manually(false);
@@ -2919,11 +2959,13 @@ void VR::on_draw_sidebar_entry(std::string_view name) {
             static wuwa_stereo::Comparison comparison;
             const auto current = [&] { return wuwa_stereo::Settings{m_rendering_method->value(),
                 m_synced_afr_method->value(), m_native_stereo_fix->value(), m_extreme_compat_mode->value()}; };
-            const auto apply = [&](const wuwa_stereo::Settings& value) {
-                m_native_stereo_fix->value() = value.native_fix;
-                m_extreme_compat_mode->value() = value.extreme_compatibility;
-                m_synced_afr_method->value() = value.synchronized_method;
-                m_rendering_method->value() = value.method;
+            // Compared, not chosen: every change is saved within two seconds, and a game that ends in the middle would
+            // start with the black renderer next time.
+            const auto apply = [&](const wuwa_stereo::Settings& value, bool for_a_while) {
+                set_for_test(*m_native_stereo_fix, value.native_fix, for_a_while);
+                set_for_test(*m_extreme_compat_mode, value.extreme_compatibility, for_a_while);
+                set_for_test(*m_synced_afr_method, value.synchronized_method, for_a_while);
+                set_for_test(*m_rendering_method, value.method, for_a_while);
                 spdlog::info("[WuWaStereoComparison] method={} synchronized_method={} native_fix={} extreme_compatibility={}",
                     value.method, value.synchronized_method, value.native_fix, value.extreme_compatibility);
             };
@@ -2935,12 +2977,15 @@ void VR::on_draw_sidebar_entry(std::string_view name) {
             wuwa_ui::TextWrapped("Current renderer: %s", label);
             wuwa_ui::TextWrapped("Separate-eye rendering produced a black scene with HUD in the September 26 playtest. Native stereo is the working baseline. Submission metadata has been repaired, but separate-eye rendering is still an experiment, not a fix for labels/reflections/materials. Return to Native if the scene disappears.");
             if (wuwa_ui::Button("Use separate-eye renderer"))
-                apply(comparison.select(current(), wuwa_stereo::Comparison::Choice::separate_eyes));
-            if (wuwa_ui::Button("Use native stereo"))
-                apply(comparison.select(current(), wuwa_stereo::Comparison::Choice::native));
+                apply(comparison.select(current(), wuwa_stereo::Comparison::Choice::separate_eyes), true);
+            if (wuwa_ui::Button("Use native stereo")) {
+                // Pressed first, it is the way out of another renderer, and stays.
+                const bool comparing = comparison.pending();
+                apply(comparison.select(current(), wuwa_stereo::Comparison::Choice::native), comparing);
+            }
             if (comparison.pending()) {
                 if (wuwa_ui::Button("Restore renderer from before this comparison")) {
-                    if (const auto saved = comparison.restore()) apply(*saved);
+                    if (const auto saved = comparison.restore()) apply(*saved, false);
                 }
             }
             wuwa_ui::TextWrapped("These buttons use UEVR's existing live rendering options. The image may pause while render targets rebuild. They leave camera, HUD placement and controller settings alone. Opening this section changes nothing; UEVR saves whichever renderer you leave selected.");
@@ -2951,6 +2996,10 @@ void VR::on_draw_sidebar_entry(std::string_view name) {
         m_wuwa_controls.on_draw_experiments();
         ImGui::Separator();
         wuwa_ui::TextUnformatted("Rendering comparisons (live)");
+        wuwa_ui::draw(*m_wuwa_god_ray_fix,"God ray correction");
+        wuwa_ui::TextWrapped("Light shafts in storm skies. On: each eye draws them from its own view, so they stay on the clouds. Off: the game's own single view.");
+        if (wuwa_god_ray::install_result.load() < 0)
+            wuwa_ui::TextWrapped("God ray correction could not verify this game build and is off. See the diagnostic log.");
         const bool stereo_comparison_running=wuwa_test::stereo_candidate_lease.active(GetTickCount64());
         if (stereo_comparison_running) wuwa_ui::TextWrapped("An automated stereo comparison is active. These three settings return to your choices when it ends (at most 60 seconds).");
         ImGui::BeginDisabled(stereo_comparison_running);
@@ -2972,6 +3021,8 @@ void VR::on_draw_sidebar_entry(std::string_view name) {
             wuwa_ui::TextWrapped("Reflection capture correction stopped or could not verify this game build. See the diagnostic log.");
             ImGui::TextWrapped("%s", capture_correction.value("error",std::string{}).c_str());
         }
+        if (capture_correction.value("shared_mirror_now",false))
+            wuwa_ui::TextWrapped("The mirror here is the game's new shared one. Reflection correction leaves it alone.");
         const auto translucent_correction = wuwa_translucency::status();
         if (planar_correction.value("faulted",false)) {
             wuwa_ui::TextWrapped("Reflection correction stopped or could not verify this game build. See the diagnostic log.");
@@ -2994,6 +3045,10 @@ void VR::on_draw_sidebar_entry(std::string_view name) {
         wuwa_ui::TextWrapped("Moves supported menus into the VR panel, including with Native Stereo Fix on. The supplied profile enables this. Some flat backgrounds still move separately; mono theatre is the manual fallback.");
         wuwa_ui::draw(*m_wuwa_native_frame_timing,"Native Stereo Fix frame timing (experimental)");
         wuwa_ui::TextWrapped("The supplied profile enables this for Native Stereo Fix with OpenXR. Headset timing acceptance is still limited; disable only for a deliberate comparison.");
+        wuwa_ui::draw(*m_wuwa_screen_wait,"Screens: wait for the finished picture");
+        wuwa_ui::TextWrapped("Stereo screen and mono theatre on DirectX 12. On: each picture is complete before SteamVR shows it. Off: older pictures can flash while the camera turns.");
+        wuwa_ui::draw(*m_wuwa_screen_next_frame,"Faster screens, one picture later");
+        wuwa_ui::TextWrapped("Raises the frame rate on the stereo screen and mono theatre: each picture shows one frame later, so the graphics card never waits for it. The picture answers the stick a touch later; your head movement does not. Experimental.");
         wuwa_ui::draw(*m_wuwa_early_stereo_views,"Early stereo view setup (experimental)");
         wuwa_ui::TextWrapped("Requires Native Stereo Fix and Use Same Stereo Pass. Applies the pass correction before game-side view setup. Turn off to return to the previous correction. Culling and lighting acceptance is pending.");
         wuwa_ui::draw(*m_wuwa_stereo_base_pose,"Keep stereo camera transitions together");
@@ -3018,15 +3073,15 @@ void VR::on_draw_sidebar_entry(std::string_view name) {
             static std::optional<std::array<int, 4>> checkpoint;
             auto current = [&]() { return std::array<int, 4>{m_controllers_allowed->value(),
                 m_wuwa_forward_focus->value(), m_wuwa_gamepad_passthrough->value(), m_wuwa_gamepad_slot->value()}; };
-            auto apply = [&](const std::array<int, 4>& values) {
-                m_controllers_allowed->value() = values[0] != 0;
-                m_wuwa_forward_focus->value() = values[1] != 0;
-                m_wuwa_gamepad_passthrough->value() = values[2] != 0;
-                m_wuwa_gamepad_slot->value() = values[3];
+            auto apply = [&](const std::array<int, 4>& values, bool for_a_while) {
+                set_for_test(*m_controllers_allowed, values[0] != 0, for_a_while);
+                set_for_test(*m_wuwa_forward_focus, values[1] != 0, for_a_while);
+                set_for_test(*m_wuwa_gamepad_passthrough, values[2] != 0, for_a_while);
+                set_for_test(*m_wuwa_gamepad_slot, values[3], for_a_while);
             };
             auto compare = [&](const char* label, bool focus, bool passthrough) {
                 if (!checkpoint) checkpoint = current();
-                apply({false, focus, passthrough, 0});
+                apply({false, focus, passthrough, 0}, true);
                 wuwa_test::start_input_trace(0, true);
                 spdlog::info("[WuWaInputComparison] label={} motion=false forward_focus={} passthrough={} epoch={}",
                     label, focus, passthrough, wuwa_test::input_trace_epoch.load());
@@ -3040,7 +3095,7 @@ void VR::on_draw_sidebar_entry(std::string_view name) {
             ImGui::EndDisabled();
             if (lease) wuwa_ui::TextWrapped("End the temporary focus/motion test below before starting a comparison.");
             if (checkpoint && wuwa_ui::Button("Restore input settings from before comparisons")) {
-                apply(*checkpoint);
+                apply(*checkpoint, false);
                 wuwa_test::stop_input_trace();
                 spdlog::info("[WuWaInputComparison] restored saved input settings");
                 checkpoint.reset();
@@ -3183,7 +3238,7 @@ void VR::on_draw_sidebar_entry(std::string_view name) {
         if (ImGui::TreeNode("Aim Method")) {
             ImGui::TextWrapped("Some games may not work with this enabled.");
             if (m_aim_method->draw("Type")) {
-                m_previous_aim_method = (AimMethod)m_aim_method->value();
+                m_aim_method_before->value() = m_aim_method->value();
             }
 
             m_aim_speed->draw("Speed");
@@ -3452,6 +3507,7 @@ void VR::on_draw_ui() {
         ImGui::TextWrapped("No runtime loaded.");
 
         if (ImGui::Button("Attempt to reinitialize")) {
+            keep_openxr_settings(); // started without a headset: the player's are still only in the file
             clean_initialize();
         }
 

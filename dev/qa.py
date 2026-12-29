@@ -147,11 +147,40 @@ def plan(m: dict, results: list[dict], build: str, files: list[str] | None) -> s
 LINE = re.compile(r'^\[(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d)\.\d+\] \[[^\]]*\] \[(\w+)\] (.*)$')
 
 
+# UI code checks that are refused on every game since 3.7 (diagnostics, qa/matrix.json known_off).
+PINNED_UI_ROUTES = ('world-labels', 'stage0-recording')
+VIEWS = ('full VR', 'stereo screen', 'mono theatre')
+SWAPCHAIN_TROUBLE = re.compile(r'xr\w+SwapchainImage failed|Failed to create swapchain|make the OpenXR swapchains again|'
+                               r'Making the OpenXR swapchains again|The runtime does not take back|Gave back \d+ image')
+
+
+def facts(s: dict, clock: str, msg: str) -> None:
+    """What the mod wrote down about the parts nobody has seen working yet (Test 36), for session_text()."""
+    m = re.search(r'\[WuWaMemory\] (.+?): view (\d), eye (\w+), graphics card (\d+) of (\d+) MB, PC memory (\d+) MB', msg)
+    if m:
+        s['memory'].append({'at': clock, 'full': 'is full' in m.group(1), 'view': VIEWS[int(m.group(2))] if int(m.group(2)) < 3 else '?',
+                            'eye': m.group(3), 'used': int(m.group(4)), 'budget': int(m.group(5)), 'pc': int(m.group(6))})
+    m = re.search(r'\[WuWaScreenWait\] (?:shown=(\w+) )?panels=(\d+) average_ms=([\d.]+) longest_ms=([\d.]+) timeouts=(\d+)', msg)
+    if m:
+        s['screens'][m.group(1) or 'same_frame'].append((int(m.group(2)), float(m.group(3)), float(m.group(4)), int(m.group(5))))
+    m = re.search(r'\[WuWaReflectionCapture\] captures=(\d+) corrected=(\d+) .*', msg)
+    if m:
+        s['mirrors'] = msg.split('] ', 1)[1] if msg.startswith('[WuWaReflectionCapture]') else m.group(0)
+    if '[WuWaMirror]' in msg or re.search(r'\[WuWaCLV\] (one-eye rebuild detector|the game rebuilt|too many)', msg) or 'god-ray pass' in msg \
+            or 'Depth for the runtime was turned on' in msg:
+        short = re.sub(r'^.*?(\[WuWa|\[OpenXR)', lambda x: x.group(1), msg)[:200]
+        s['notes'].append(f"{clock} {short}")
+    if SWAPCHAIN_TROUBLE.search(msg):
+        s['swapchains'][re.sub(r'\d+', '#', msg)[:110]] += 1
+
+
 def session(text: str, known_off: list[dict] = ()) -> dict:
     pinned = [re.compile(k['match']) for k in known_off]
+    mismatches = []  # code mismatch lines come before the summary line of their route
     s = {'runtime': None, 'copy': None, 'game_build': None, 'routes': {}, 'refused': [], 'known_off': [],
          'stereo_base': Counter(), 'hud': [], 'cinema': [], 'errors': Counter(), 'first': None, 'last': None,
-         'pointer_rewrites': 0, 'pointer_layout': False, 'mouse_installed': None, 'mouse_rewrites': 0}
+         'pointer_rewrites': 0, 'pointer_layout': False, 'mouse_installed': None, 'mouse_rewrites': 0,
+         'ui_routes': {}, 'ui_build': None, 'memory': [], 'screens': defaultdict(list), 'mirrors': None, 'notes': [], 'swapchains': Counter()}
     for raw in text.splitlines():
         m = LINE.match(raw)
         if not m:
@@ -182,7 +211,23 @@ def session(text: str, known_off: list[dict] = ()) -> dict:
                               'ms': int(sp.group(7) or 0), 'ranges_ok': int(sp.group(8) or 0),
                               'ranges_changed': int(sp.group(9) or 0), 'ranges_missing': int(sp.group(10) or 0)}
             continue
-        # Test-control replies ([WuWaTest] {...}) are JSON whose field names include "refused".
+        facts(s, clock, msg)
+        ui = re.search(r'\[WuWaLguiRedirect\] code compatibility route=(\S+) matched=(\d+)/(\d+) bytes=\d+(?: build=(\S+))?', msg)
+        if ui:
+            s['ui_routes'][ui.group(1)] = f'{ui.group(2)}/{ui.group(3)}'
+            s['ui_build'] = ui.group(4) or s['ui_build']
+            if ui.group(2) != ui.group(3) and ui.group(1) in PINNED_UI_ROUTES:
+                s['known_off'].append(f'{clock} [WuWaLguiRedirect] {ui.group(1)}: {ui.group(2)} of {ui.group(3)} code ranges (diagnostic, pinned)')
+            else:
+                s['refused'] += mismatches
+            mismatches = []
+            continue
+        if '[WuWaLguiRedirect] code mismatch' in msg and not any(k.search(msg) for k in pinned):
+            mismatches.append(clock + ' ' + re.sub(r'^\[[^\]]*\] ', '', msg)[:160])
+            continue
+        # Test-control replies ([WuWaTest] {...}) and menu_stages lines are JSON whose field names include "refused".
+        if 'menu_stages ' in msg:
+            continue
         if re.search(r'unavailable|refused|code mismatch|code changed', msg) and re.search(r'\[WuWa\w*\]', msg) \
                 and 'WuWaCinema' not in msg and 'HUD refresh unavailable' not in msg and '[WuWaTest] {' not in msg:
             text_ = re.sub(r'^\[[^\]]*\] ', '', msg)[:160]
@@ -207,6 +252,7 @@ def session(text: str, known_off: list[dict] = ()) -> dict:
                 s['cinema'].append((clock, head))
         if level in ('error', 'critical'):
             s['errors'][re.sub(r'0x[0-9a-fA-F]+|\b[0-9a-fA-F]*\d[0-9a-fA-F]*\b|\d+', '#', msg)[:120]] += 1
+    s['refused'] += mismatches
     s['refused'] = sorted(set(s['refused']), key=s['refused'].index)
     s['known_off'] = sorted(set(s['known_off']), key=s['known_off'].index)
     return s
@@ -223,6 +269,9 @@ def invariants(s: dict, baseline: dict | None = None) -> list[tuple[str, str, st
     if sp:
         if sp['reference'] == sp['build'] and not sp['sites']:
             out.append(('self-port', 'pass', f"build {sp['build']} is the reference build"))
+        elif re.match(r'reviewed-|\d+\.\d+-sibling', s['ui_build'] or ''):
+            # 3.8 and 4.0 changed code the 3.7 table cannot follow; their own reviewed tables decide (WuWaSelfPort.hpp).
+            out.append(('self-port', 'pass', f"build {sp['build']} uses the tables of its own version ({s['ui_build']})"))
         else:
             # Moved builds pass when every found range is unchanged; refused sites leave their routes off.
             out.append(('self-port', 'fail' if sp['ranges_changed'] or not sp['found'] else 'pass',
@@ -257,6 +306,14 @@ def invariants(s: dict, baseline: dict | None = None) -> list[tuple[str, str, st
     auto = [c for c in s['cinema'] if c[1].startswith('Automatic')]
     out.append(('cinema-events', 'pass' if auto else 'unknown',
                 '; '.join(f'{t} {h}' for t, h in auto[:8]) or 'no automatic switch in this session'))
+    if s['memory']:
+        full, last = [m for m in s['memory'] if m['full']], s['memory'][-1]
+        top = max(s['memory'], key=lambda m: m['used'])
+        out.append(('graphics-memory', 'fail' if full else 'pass',
+                    f"{len(s['memory']) - len(full)} view switches measured, {len(full)} times full; most {top['used']} of {top['budget']} MB "
+                    f"({top['view']}, eye {top['eye']}, {top['at']}), last {last['used']} MB"))
+    out.append(('swapchains', 'fail' if s['swapchains'] else ('pass' if s['routes'] else 'unknown'),
+                '; '.join(f'{n}x {t}' for t, n in s['swapchains'].most_common(4)) or 'no trouble handing pictures to the headset'))
     if baseline is None:
         out.append(('errors', 'unknown', f"{sum(s['errors'].values())} error lines of {len(s['errors'])} kinds (no baseline)"))
     else:
@@ -277,6 +334,18 @@ def session_text(s: dict, inv: list) -> str:
     if s['known_off']:
         lines.append('  Known off (qa/matrix.json known_off: pinned on purpose):')
         lines += [f'    {r}' for r in s['known_off'][:10]]
+    if s['memory']:
+        lines.append('  Graphics memory after each view switch (MB of the card, MB in the PC):')
+        lines += [f"    {m['at']} {m['view']:13s} {m['eye']} {m['used']} of {m['budget']}, {m['pc']}{'  FULL' if m['full'] else ''}" for m in s['memory'][:40]]
+    if s['screens']:
+        lines.append('  Waiting for the screens\' pictures (stereo screen, mono theatre):')
+        for how, rows in sorted(s['screens'].items()):
+            n = sum(r[0] for r in rows)
+            lines.append(f"    {'faster screens, one picture later' if how == 'next_frame' else 'usual'}: {n} pictures, "
+                         f"{sum(r[0] * r[1] for r in rows) / n:.1f} ms on average, longest {max(r[2] for r in rows):.0f} ms, {sum(r[3] for r in rows)} given up")
+    if s['mirrors'] or s['notes']:
+        lines.append('  Mirrors, far lighting, god rays:')
+        lines += [f'    {n}' for n in s['notes'][:40]] + ([f"    last count: {s['mirrors']}"] if s['mirrors'] else [])
     if s['cinema']:
         lines.append('  Automatic cinema status changes:')
         lines += [f'    {t} {h}' for t, h in s['cinema'][:30]]
@@ -323,8 +392,8 @@ except lupa.LuaError as e:
 '''
 VCVARS = Path(r'C:/Program Files/Microsoft Visual Studio/2022/Community/VC/Auxiliary/Build/vcvars64.bat')
 # Third-party headers some tested headers use (glm, OpenXR, ImGui, JSON): the UEVR checkout beside the
-# repository and its build's fetched dependencies.
-UEVR = ROOT.parent / 'upstream/UEVR'
+# repository and its build's fetched dependencies. For a worktree elsewhere, set QA_UEVR_TREE to that checkout.
+UEVR = Path(__import__('os').environ.get('QA_UEVR_TREE') or ROOT.parent / 'upstream/UEVR')
 GLM = UEVR / 'dependencies/submodules/glm'
 INCLUDES = [GLM, UEVR / 'out/build/x64-RelWithDebInfo/_deps/openxr-src/include',
             UEVR / 'dependencies/submodules/imgui', UEVR / 'out/build/x64-RelWithDebInfo/_deps/json-src/include',
@@ -357,6 +426,11 @@ def unit_tests(cpp: bool) -> list[tuple[str, list[str] | str]]:
             tests.append((t.name, [lua, '-c', LUA_RUNNER, t.relative_to(ROOT).as_posix(), m.group(0)]))
     for t in sorted(list((ROOT / 'dev').glob('test_*.py')) + list((ROOT / 'launcher/dev').glob('test_*.py'))):
         tests.append((t.relative_to(ROOT).as_posix(), [sys.executable, str(t)]))
+    # The launcher's settings tests: scripts and text files only, in a folder of their own.
+    for t in sorted((ROOT / 'dev').glob('test_*.ps1')):
+        if 'WuWaBuildProfiles.ps1' in t.read_text(encoding='utf-8-sig', errors='replace')[:400]:
+            tests.append((t.name, ['powershell.exe', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', str(t), '-OutputRoot', '{work}']
+                          if sys.platform == 'win32' else 'Windows only'))
     if cpp:
         for t in sorted((ROOT / 'dev').glob('test_*.cpp')):
             if t.with_suffix('.ps1').exists():
@@ -368,54 +442,77 @@ def unit_tests(cpp: bool) -> list[tuple[str, list[str] | str]]:
     return tests
 
 
-def run_unit(cpp: bool, only: str | None) -> int:
-    import tempfile
-    env = dict(__import__('os').environ, PYTHONIOENCODING='utf-8')
-    failed, skipped, passed = [], [], 0
-    work = Path(tempfile.mkdtemp(prefix='wuwa-unit-'))
-    for name, cmd in unit_tests(cpp):
-        if only and only not in name:
-            continue
-        if isinstance(cmd, str) and cmd != 'cpp':
-            skipped.append((name, cmd)); print(f'SKIP {name}: {cmd}'); continue
-        if cmd == 'cpp':
-            exe = work / (Path(name).stem + '.exe')
-            script = work / (Path(name).stem + '.cmd')
-            glm = ''.join(f'/I"{d}" ' for d in INCLUDES if d.is_dir())
-            uses_lua = 'sol/sol.hpp' in (ROOT / 'dev' / name).read_text(encoding='utf-8', errors='replace') or \
-                'WuWaLuaEnum.hpp' in (ROOT / 'dev' / name).read_text(encoding='utf-8', errors='replace')
-            # System graphics libraries, for tests of renderers (unused ones cost nothing).
-            lib = (f' "{LUA_LIB}"' if uses_lua and LUA_LIB.exists() else '') + ' d3d12.lib d3d11.lib dxgi.lib d3dcompiler.lib'
-            # write_bytes: write_text would turn each \r\n into \r\r\n, and cmd would then look for a
-            # program named "<exe>\r" and skip the test while the script still exited 0.
-            script.write_bytes((f'@call "{VCVARS}" >nul\r\n@cl /nologo /utf-8 /std:c++latest /EHsc /MT /Od {glm}'
-                                f'"{ROOT / "dev" / name}" /Fo"{work / (Path(name).stem + ".obj")}" /Fe"{exe}"{lib} >"{exe}.log" 2>&1 || exit /b 9\r\n'
-                                f'@"{exe}"\r\n@exit /b %errorlevel%\r\n').encode('utf-8'))
-            cmd = ['cmd', '/c', str(script)]
+def run_one(name: str, cmd: list[str] | str, work: Path, env: dict) -> tuple[str, str, str]:
+    """Runs one test: (pass / fail / skip, its name, what to print)."""
+    if isinstance(cmd, str) and cmd != 'cpp':
+        return 'skip', name, f'SKIP {name}: {cmd}'
+    exe = work / (Path(name).stem + '.exe')
+    if cmd == 'cpp':
+        script = work / (Path(name).stem + '.cmd')
+        glm = ''.join(f'/I"{d}" ' for d in INCLUDES if d.is_dir())
+        uses_lua = 'sol/sol.hpp' in (ROOT / 'dev' / name).read_text(encoding='utf-8', errors='replace') or \
+            'WuWaLuaEnum.hpp' in (ROOT / 'dev' / name).read_text(encoding='utf-8', errors='replace')
+        # System graphics libraries, for tests of renderers (unused ones cost nothing).
+        lib = (f' "{LUA_LIB}"' if uses_lua and LUA_LIB.exists() else '') + ' d3d12.lib d3d11.lib dxgi.lib d3dcompiler.lib'
+        # write_bytes: write_text would turn each \r\n into \r\r\n, and cmd would then look for a
+        # program named "<exe>\r" and skip the test while the script still exited 0.
+        script.write_bytes((f'@call "{VCVARS}" >nul\r\n@cl /nologo /utf-8 /std:c++latest /EHsc /MT /Od {glm}'
+                            f'"{ROOT / "dev" / name}" /Fo"{work / (Path(name).stem + ".obj")}" /Fe"{exe}"{lib} >"{exe}.log" 2>&1 || exit /b 9\r\n'
+                            f'@"{exe}"\r\n@exit /b %errorlevel%\r\n').encode('utf-8'))
+        cmd = ['cmd', '/c', str(script)]
+    cmd = [str(work / Path(name).stem) if c == '{work}' else c for c in cmd]
+    try:
         r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, encoding='utf-8', errors='replace', env=env, timeout=600)
-        # vcvars64.bat's own "'vswhere.exe' is not recognized" lines are not test output.
-        text = [l for l in (r.stdout + r.stderr).strip().splitlines()
-                if 'vswhere' not in l and l.strip() != 'operable program or batch file.']
-        if name.endswith('.cpp') and r.returncode == 9:
-            # Exit 9 is the compile step: show the compiler's errors, not vcvars' noise.
-            log = Path(f'{exe}.log').read_text(encoding='utf-8', errors='replace').splitlines() if Path(f'{exe}.log').exists() else []
-            text = ['FAIL compile: ' + l.strip() for l in log if ' error ' in l or 'fatal error' in l][:6] or text
-        bad = r.returncode != 0 or any(l.startswith(('FAIL', 'LUA ERROR')) for l in text) or \
-            any('is not recognized as an internal or external command' in l and Path(name).stem in l for l in text)
-        missing = sorted(set(re.findall(r"ModuleNotFoundError: No module named '([\w.]+)'", '\n'.join(text))))
-        if bad and missing:
-            skipped.append((name, 'needs ' + ', '.join(missing)))
-            print(f'SKIP {name}: this Python lacks {", ".join(missing)}')
-        elif bad:
-            failed.append(name)
-            print(f'FAIL {name} (exit {r.returncode})')
-            for l in [l for l in text if l.startswith(('FAIL', 'LUA ERROR', 'Assertion', 'Traceback', 'AssertionError'))][:6] or text[-4:]:
-                print('     ' + l[:200])
-        else:
-            passed += 1
-            print(f'pass {name}' + (f'  ({text[-1][:90]})' if text else ''))
-    print(f'\n{passed} passed, {len(failed)} failed, {len(skipped)} skipped')
-    return 1 if failed else 0
+    except subprocess.TimeoutExpired:
+        return 'fail', name, f'FAIL {name} (no answer after 10 minutes)'
+    # vcvars64.bat's own "'vswhere.exe' is not recognized" lines are not test output.
+    text = [l for l in (r.stdout + r.stderr).strip().splitlines()
+            if 'vswhere' not in l and l.strip() != 'operable program or batch file.']
+    if name.endswith('.cpp') and r.returncode == 9:
+        # Exit 9 is the compile step: show the compiler's errors, not vcvars' noise.
+        log = Path(f'{exe}.log').read_text(encoding='utf-8', errors='replace').splitlines() if Path(f'{exe}.log').exists() else []
+        text = ['FAIL compile: ' + l.strip() for l in log if ' error ' in l or 'fatal error' in l][:6] or text
+    bad = r.returncode != 0 or any(l.startswith(('FAIL', 'LUA ERROR')) for l in text) or \
+        any('is not recognized as an internal or external command' in l and Path(name).stem in l for l in text)
+    missing = sorted(set(re.findall(r"ModuleNotFoundError: No module named '([\w.]+)'", '\n'.join(text))))
+    if bad and missing:
+        return 'skip', name, f'SKIP {name}: this Python lacks {", ".join(missing)}'
+    if bad:
+        shown = [l for l in text if l.startswith(('FAIL', 'LUA ERROR', 'Assertion', 'Traceback', 'AssertionError'))][:6] or text[-4:]
+        return 'fail', name, '\n'.join([f'FAIL {name} (exit {r.returncode})'] + ['     ' + l[:200] for l in shown])
+    return 'pass', name, f'pass {name}' + (f'  ({text[-1][:90]})' if text else '')
+
+
+def run_unit(cpp: bool, only: str | None, jobs: int = 4) -> int:
+    import tempfile
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    env = dict(__import__('os').environ, PYTHONIOENCODING='utf-8')
+    work = Path(tempfile.mkdtemp(prefix='wuwa-unit-'))
+    tests = [(name, cmd) for name, cmd in unit_tests(cpp) if not only or only in name]
+    # The launcher's tests take the launcher's own lock, so they go one after another, as one job.
+    lanes = [[t] for t in tests if not t[0].endswith('.ps1')]
+    launcher = [t for t in tests if t[0].endswith('.ps1')]
+    if launcher:
+        lanes.insert(0, launcher)
+    results = []
+
+    def lane(group):
+        for name, cmd in group:
+            result = run_one(name, cmd, work, env)
+            results.append(result)
+            print(result[2], flush=True)
+
+    with ThreadPoolExecutor(max(1, jobs)) as pool:
+        for done in as_completed([pool.submit(lane, group) for group in lanes]):
+            done.result()
+    count = {kind: sum(1 for r in results if r[0] == kind) for kind in ('pass', 'fail', 'skip')}
+    assert len(results) == len(tests)
+    print(f'\n{count["pass"]} passed, {count["fail"]} failed, {count["skip"]} skipped')
+    if count['fail']:
+        print('Failed: ' + ', '.join(sorted(r[1] for r in results if r[0] == 'fail')))
+    else: # kept for a look when something failed
+        __import__('shutil').rmtree(work, ignore_errors=True)
+    return 1 if count['fail'] else 0
 
 
 # ---- report ------------------------------------------------------------------------------------
@@ -476,10 +573,10 @@ def main(argv=None) -> int:
     s.add_argument('--baseline', help='a log from the last good session (same copy), to show what changed')
     s.add_argument('--json', action='store_true')
     sub.add_parser('report')
-    u = sub.add_parser('unit'); u.add_argument('--cpp', action='store_true'); u.add_argument('--only')
+    u = sub.add_parser('unit'); u.add_argument('--cpp', action='store_true'); u.add_argument('--only'); u.add_argument('--jobs', type=int, default=4, help='tests at once')
     a = ap.parse_args(argv)
     if a.cmd == 'unit':
-        return run_unit(a.cpp, a.only)
+        return run_unit(a.cpp, a.only, a.jobs)
     m = load_matrix()
     if a.cmd == 'check':
         problems = validate(m)

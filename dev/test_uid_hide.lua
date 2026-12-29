@@ -1,159 +1,116 @@
--- Mocked reflection only. lua test_uid_hide.lua mod/lua/wuwa_uid_hide.lua
-local module_path = assert(arg[1])
-local M = assert(loadfile(module_path))()
-local TEXT = "Class /Script/LGUI.UIText"
-
+-- Mocked game objects only. lua test_uid_hide.lua mod/lua/wuwa_uid_hide.lua
+local M = assert(loadfile(assert(arg[1])))()
 local function named(name) return {to_string = function() return name end} end
 local KINDS = {displayName = "StrProperty", AttachParent = "ObjectProperty"}
-local registry, next_address, listings = {}, 0x1000, 0
-local function descriptor(fades)
-    return {
-        find_property = function(_, name)
-            local k = KINDS[name]
+local registry, next_address = {}, 0x7ff600001000
+local function item(name, parent, alpha, fades, at)
+    next_address = next_address + 0x10
+    local address = at or next_address
+    local class = {
+        find_property = function(_, n)
+            local k = KINDS[n]
             return k and {get_class = function() return {get_fname = function() return named(k) end} end} or nil
         end,
-        find_function = function(_, name)
-            if fades and (name == "SetAlpha" or name == "GetAlpha") then return {} end
-            return nil
-        end,
-        get_full_name = function() return TEXT end,
-        get_fname = function() return named("UIText") end,
+        find_function = function(_, n) if fades ~= false and (n == "SetAlpha" or n == "GetAlpha") then return {} end end,
     }
-end
-local function item(name, parent, alpha, fades)
-    next_address = next_address + 0x10
-    local address = next_address
-    local o = {displayName = name .. "\0", AttachParent = parent, alpha = alpha or 1}
+    local o = {displayName = name .. "\0", AttachParent = parent, alpha = alpha or 1, sets = 0}
     o.get_address = function() return address end
-    o.get_class = function() return descriptor(fades ~= false) end
+    o.get_class = function() return class end
     o.GetAlpha = function(self) return self.alpha end
-    o.SetAlpha = function(self, a) self.alpha = a end
+    o.SetAlpha = function(self, a) self.alpha = a; self.sets = self.sets + 1 end
     registry[address] = o
     return o
 end
-local texts = {}
-local class = {get_address = function() return 0x10 end, get_full_name = function() return TEXT end}
-registry[0x10] = class
-local api = {
-    to_uobject = function(_, address) return registry[address] end,
-    find_uobject = function(_, name) return name == TEXT and class or nil end,
-}
-local types = {UObjectHook = {get_objects_by_class = function(c, _)
-    listings = listings + 1
-    return c == class and texts or {}
-end}}
-
+local api = {to_uobject = function(_, address) assert(math.type(address) == "integer"); return registry[address] end}
+local said = {}
 local passed, failed = 0, 0
 local function check(cond, what)
     if cond then passed = passed + 1 else failed = failed + 1; print("FAIL: " .. what) end
 end
+local function h(o) return "h" .. o:get_address() end
+local function m(o) return "m" .. o:get_address() end
 
--- The 3.7 shape: BattleViewUnitNode/UiView_UID_Prefab/UIC/UID, among hundreds of other texts, and a decoy "UID"
-local root = item("ScreenSpaceUIRoot", nil)
-for i = 1, 600 do texts[#texts + 1] = item("Txt" .. i, root) end
-local decoy = item("UID", item("PnlFriend", root))
-texts[#texts + 1] = decoy
-local view = item("UiView_UID_Prefab", item("BattleViewUnitNode", root))
-local uid = item("UID", item("UIC", view), 0.9)
-uid.text = "User ID: 123456789"
-texts[#texts + 1] = uid
+local uid = item("UID", item("UIC", item("UiView_UID_Prefab", item("BattleViewUnitNode"))), 0.9)
+local everything = {}
+local s = M.new({api = api, log = function(line) said[#said + 1] = line; everything[#everything + 1] = line end})
 
-local s = M.new({api = api, types = types})
-local t, ticks = 100, 0
-repeat s:tick(t, true); ticks = ticks + 1; t = t + 1 / 72 until s.status == "UID: hidden" or ticks > 10
-check(s.status == "UID: hidden", "found and hidden: " .. s.status)
-check(ticks <= 3, "found within 3 ticks of 256 texts: " .. ticks)
-check(uid.alpha == 0, "the ID's alpha is 0")
-check(decoy.alpha == 1, "a UID text outside the UID view is left alone")
+-- nothing listed yet, or the value is missing: nothing to do, and nothing is confirmed
+s:tick(""); s:tick(nil)
+check(s.confirmed == false, "an empty list confirms nothing")
 
--- the game sets the alpha again: hidden again next tick, and the saved alpha stays the original
+-- the HUD's ID: hidden at once, confirmed from the next tick on, and left alone while it stays hidden
+s:tick(h(uid))
+check(uid.alpha == 0, "the HUD's ID is at alpha 0 after one tick")
+check(s.confirmed == false, "not confirmed yet: the game may have drawn it before this tick")
+s:tick(h(uid))
+check(s.confirmed == true, "confirmed once it stayed hidden for a tick")
+s:tick(h(uid)); s:tick(h(uid))
+check(uid.sets == 1, "the alpha is set once, not every tick: " .. uid.sets)
+check(said[1] == "hidden: UID in UiView_UID_Prefab", "the log names the text and its screen: " .. tostring(said[1]))
+
+-- the game sets the alpha again: hidden again in the same tick, noted, and confirmed again after it
 uid.alpha = 1
-s:tick(t, true)
-check(uid.alpha == 0, "re-hidden after the game set its alpha")
+s:tick(h(uid))
+check(uid.alpha == 0 and s.confirmed == false, "hidden again after the game showed it")
+s:tick(h(uid))
+check(s.confirmed == true, "confirmed again")
 
--- privacy Off: the original alpha comes back; on again: hidden at once, without listing the texts again
-local before = listings
-s:tick(t, false)
-check(math.abs(uid.alpha - 0.9) < 1e-6, "restored to the alpha the game had: " .. tostring(uid.alpha))
-check(s.status == "UID: shown (privacy off)", "status says shown: " .. s.status)
-s:tick(t, false)
-check(math.abs(uid.alpha - 0.9) < 1e-6, "restoring twice changes nothing")
-s:tick(t, true)
-check(uid.alpha == 0 and listings == before, "hidden again at once, from the kept widget")
+-- the ESC menu opens: its row is hidden in the tick it is listed; a menu alone never confirms the HUD's ID
+local row = item("TxtUID", item("BtnUID", item("RoleInfo", item("UiView_MainMenu"))))
+s:tick(h(uid) .. "," .. m(row))
+check(row.alpha == 0 and s.confirmed == false, "the ESC menu's row is hidden at once")
+s:tick(h(uid) .. "," .. m(row))
+check(s.confirmed == true, "both hidden: confirmed")
+check(said[#said] == "hidden: TxtUID in UiView_MainMenu", "the log names the menu: " .. said[#said])
+local only_menu = M.new({api = api})
+only_menu:tick(m(row)); only_menu:tick(m(row))
+check(only_menu.confirmed == false, "a menu's ID alone confirms nothing")
 
--- the widget is destroyed (a level change) and a new one appears: found again once the texts are listed again
-registry[uid.get_address()] = nil
-texts[#texts] = nil
-local uid2 = item("UID", item("UIC", view), 1)
-texts[#texts + 1] = uid2
-s:tick(t, true)
-ticks = 1
-while s.status ~= "UID: hidden" and ticks < 400 do t = t + 1 / 72; s:tick(t, true); ticks = ticks + 1 end
-check(uid2.alpha == 0, "the new widget is hidden")
-check(ticks < 72 * 2 + 10, "within the 2 s relist and a few slices: " .. ticks)
+-- the menu closes: the text is gone, then leaves the list; nothing is touched
+registry[row:get_address()] = nil
+s:tick(h(uid) .. "," .. m(row))
+check(s.confirmed == true, "a text that is gone was not drawn")
+local sets = row.sets
+s:tick(h(uid))
+check(row.sets == sets, "a text that is gone is not touched")
 
--- no UID view (the title screen): one pass, then nothing until the next listing 2 s later
-local s2 = M.new({api = api, types = types})
-local saved = texts
-texts = {}
-for i = 1, 300 do texts[#texts + 1] = item("Title" .. i, root) end
-local t2 = 500
-s2:tick(t2, true); s2:tick(t2 + 0.01, true)
-local n = listings
-for k = 1, 100 do s2:tick(t2 + 0.02 + k * 0.01, true) end
-check(listings == n, "no listing while waiting: " .. (listings - n))
-check(s2.status == "UID: looking", "status says looking: " .. s2.status)
-s2:tick(t2 + 2.5, true)
-check(listings == n + 1, "listed again after 2 s")
+-- a new text at the same place in memory is hidden like any other, and gets its own alpha back
+local again = item("TxtUID", item("UiView_RoleArchives"), 0.5, true, row:get_address())
+s:tick(h(uid) .. "," .. m(again))
+check(again.alpha == 0, "a new text at an old address is hidden")
+s:tick(h(uid))
+check(math.abs(again.alpha - 0.5) < 1e-6, "a text that no longer shows the ID gets its alpha back: " .. again.alpha)
 
--- found but the class can't fade (an LGUI change): said, no error, nothing touched
-texts = {item("UID", item("UIC", view), 1, false)}
-local s3 = M.new({api = api, types = types})
-s3:tick(900, true)
-check(s3.status == "UID: found, but it can't be faded", "unfadeable said: " .. s3.status)
-check(texts[1].alpha == 1, "unfadeable left alone")
+-- the setting goes off: the list is empty, and the HUD's ID is as the game last had it
+s:tick("")
+check(uid.alpha == 1 and s.confirmed == false, "off: shown as the game had it: " .. uid.alpha)
+s:tick(h(uid)); s:tick(h(uid))
+check(uid.alpha == 0 and s.confirmed == true, "on again: hidden")
 
--- no LGUI text class at all
-local s4 = M.new({api = {to_uobject = api.to_uobject, find_uobject = function() return nil end}, types = types})
-s4:tick(1000, true)
-check(s4.status == "UID: text class unavailable", "class unavailable said: " .. s4.status)
-texts = saved
+-- a text the game itself keeps invisible is not made visible when it leaves the list
+local unseen = item("TxtUid", item("UiView_Friends"), 0)
+s:tick(h(uid) .. "," .. m(unseen))
+s:tick(h(uid))
+check(unseen.alpha == 0 and unseen.sets == 0, "a text the game had at alpha 0 stays so")
 
--- 1.2.8: steady means the text was already at alpha 0 before this tick, so its box may go
-local s5 = M.new({api = api, types = types})
-local view5 = item("UiView_UID_Prefab", item("BattleViewUnitNode", root))
-local uid5 = item("UID", item("UIContainerActor535", view5), 1)
-texts = {uid5}
-s5:tick(2000, true)
-check(s5.hidden and not s5.steady, "the tick that hides it is not steady")
-s5:tick(2000.02, true)
-check(s5.steady, "steady on the next tick with the alpha still 0")
-uid5.alpha = 1
-s5:tick(2000.04, true)
-check(s5.hidden and not s5.steady and uid5.alpha == 0, "the game showed it: hidden again, not steady")
-s5:tick(2000.06, true)
-check(s5.steady, "steady again after a tick at 0")
-s5:tick(2000.08, false)
-check(not s5.steady and not s5.hidden, "privacy off: neither hidden nor steady")
+-- a text that cannot be faded: said once, never confirmed, no error
+local stuck = item("TxtUID", item("UiView_ShopTab"), 1, false)
+for _ = 1, 5 do s:tick(h(uid) .. "," .. m(stuck)) end
+check(s.confirmed == false, "a text that cannot be hidden is not confirmed")
+local count = 0
+for _, line in ipairs(said) do if line:find("cannot be hidden", 1, true) then count = count + 1 end end
+check(count == 1, "said once: " .. count)
 
--- the ESC menu's ID row (3.8 shape), searched only while a menu is shown
-local menu = item("UiView_MainMenu", root)
-local btn = item("BtnUID", item("RoleInfo", item("PnlInfo", item("PnlLeft", item("UiItem_LayerUi", menu)))))
-local row = item("TxtUID", btn, 1)
-local other = item("TxtUID", item("PnlFriend", root), 1)
-texts = {other, row}
-local p = M.new({api = api, types = types}, M.PROFILE)
-local before5 = listings
-p:tick(3000, true, false)
-check(listings == before5 and row.alpha == 1, "no menu: not searched")
-check(p.status == "Profile ID: waiting for a menu", "status says waiting: " .. p.status)
-p:tick(3000.02, true, true)
-check(row.alpha == 0 and other.alpha == 1, "menu shown: the row under BtnUID is hidden, not another TxtUID")
-p:tick(3000.04, true, false)
-check(p.steady and row.alpha == 0, "menu closed: the found row stays hidden and steady")
-p:tick(3000.06, false, false)
-check(math.abs(row.alpha - 1) < 1e-6, "privacy off: the row comes back")
-texts = saved
+-- shown again and again: three lines at most
+s:tick(h(uid)); said = {}
+for _ = 1, 10 do uid.alpha = 1; s:tick(h(uid)) end
+count = 0
+for _, line in ipairs(said) do if line:find("shown again", 1, true) then count = count + 1 end end
+check(count == 3, "three lines at most for one text: " .. count)
 
-print(string.format("uid hide: %d passed, %d failed", passed, failed))
-if failed > 0 then error("uid hide tests failed") end
+-- the script stops: everything is as the game had it
+s:restore()
+check(uid.alpha == 1, "restored")
+for _, line in ipairs(everything) do check(not line:find("%d%d%d%d%d%d%d"), "no ID in the log: " .. line) end
+print(string.format("player ID hiding: %d passed, %d failed", passed, failed))
+os.exit(failed == 0)

@@ -72,7 +72,7 @@
       "准备就绪：“以 VR 模式启动”和“不用 VR 游玩”位于游戏、VR 模组和头显三行之上。"
     ],
     "caption": "启动器的真实界面，由应用以简体中文渲染。你的路径和运行时会有所不同。",
-    "controls": "游戏中按 L3 + R3 打开鸣潮 VR 菜单。UEVR 完整设置在菜单的 Menu 页：All settings (classic UEVR menu)。",
+    "controls": "游戏中按 L3 + R3 打开鸣潮 VR 菜单。UEVR 完整设置：HUD → 更多设置 → 所有设置（经典 UEVR 菜单）",
     "guide": "完整的安装、更新与恢复指南",
     "names": [
       "安装",
@@ -122,7 +122,7 @@
     "hold": "按住 L3，再按",
     "more": "手势操作",
     "names": "按键名称",
-    "psNote": "PlayStation 支持仍为实验功能。",
+    "psNote": "PlayStation 支持仍为实验功能。从 4.0.0 版本起，其中大多数可以改到其他按键：在 WuWa VR 菜单的操作页面，或在启动器中更改。",
     "freecam": "自由镜头开启时",
     "mouse": "HUD／鼠标模式开启时",
     "uevr": "WuWa VR 菜单打开时",
@@ -132,6 +132,10 @@
   "faq": {
     "title": "常见问题",
     "items": [
+      [
+        "支持鸣潮 {game} 吗？",
+        "支持：{app} 版就是为 {game} 制作的。HUD、菜单、立体屏幕和单目影院都已在头显中用库洛官方启动器版试玩过。Steam 版 {game} 还没有测试，欢迎告诉我们结果。游戏大版本更新可能会让 VR 画面出问题，直到新的 WuWa VR 发布；在那之前，请使用“不用 VR 游玩”。"
+      ],
       [
         "支持哪些头显？",
         "WuWa VR 使用 OpenXR。已在 Bigscreen Beyond（通过 SteamVR）以及 Quest Pro（通过 SteamVR 和 Virtual Desktop）上搭配 Xbox 手柄实际游玩。其他 OpenXR 头显应该也能使用。内置模拟器可让你在普通屏幕上试用。"

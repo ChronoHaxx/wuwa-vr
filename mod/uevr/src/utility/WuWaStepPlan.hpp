@@ -7,7 +7,9 @@
 // headset, the player answers from the VR menu, and every answer or mark is
 // appended to <profile>/wuwa-steps/results.jsonl for the PC side to read.
 // A step may switch UEVR settings for an A/B comparison; touched settings are
-// restored when the plan finishes, is removed, or is replaced.
+// restored when the plan finishes, is removed, or is replaced. The position, the
+// answers and the player's own values are kept in <profile>/wuwa-steps/state.json
+// while a plan runs, so closing the game half way loses none of them.
 //
 // Local files only. Plans are display text plus setting values, size-limited
 // and validated; nothing in a plan can run commands or reach the network.
@@ -16,6 +18,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -25,6 +28,7 @@
 #include <stdexcept>
 #include <string>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 namespace wuwa_steps {
@@ -125,7 +129,19 @@ inline Plan parse(const Json& json) {
 struct Settings {
     std::function<std::optional<std::string>(const std::string&)> get;
     std::function<bool(const std::string&, const std::string&)> set;
+    // As set, for one step: (key, value, the player's own value). A save must write the player's own. Optional.
+    std::function<bool(const std::string&, const std::string&, const std::string&)> set_for_a_while;
 };
+
+// "1.0" in a plan reads back as "1.000000".
+inline bool same_value(const std::string& a, const std::string& b) {
+    if (a == b) return true;
+    try {
+        std::size_t end_a{}, end_b{};
+        const auto x = std::stod(a, &end_a), y = std::stod(b, &end_b);
+        return end_a == a.size() && end_b == b.size() && std::fabs(x - y) < 1e-4;
+    } catch (const std::exception&) { return false; }
+}
 
 class Runner {
 public:
@@ -134,10 +150,12 @@ public:
         if (unix_ms < m_next_poll) return;
         m_next_poll = unix_ms + 1000;
         m_folder = folder;
+        if (!std::exchange(m_looked_for_left, true)) m_left = read_left();
         std::error_code ec;
         const auto path = folder / "plan.json";
         if (!std::filesystem::exists(path, ec)) {
             if (m_plan) unload(settings, unix_ms, "plan removed");
+            put_back_left(settings);
             m_stamp.clear();
             m_error.clear();
             return;
@@ -152,13 +170,25 @@ public:
             std::ifstream in{path, std::ios::binary};
             auto plan = parse(Json::parse(in));
             const bool same = m_plan && m_plan->id == plan.id;
-            const int keep = same ? (std::min)(m_index, static_cast<int>(plan.steps.size())) : 0;
+            const int steps = static_cast<int>(plan.steps.size());
+            int keep = same ? (std::min)(m_index, steps) : 0;
             if (m_plan && !same) unload(settings, unix_ms, "plan replaced");
             if (!same) m_answers.clear();
+            const bool resumed = !same && m_left && m_left->plan == plan.id;
+            if (resumed) {
+                keep = (std::min)(m_left->index, steps);
+                m_answers = std::move(m_left->answers);
+                for (const auto& [key, left] : m_left->settings) m_original[key] = own_value(key, left, settings);
+                m_left.reset();
+            } else {
+                put_back_left(settings);
+            }
             m_plan = std::move(plan);
             m_index = keep;
             m_error.clear();
-            log({{"event", same ? "plan_updated" : "plan_loaded"}, {"steps", m_plan->steps.size()}}, unix_ms);
+            Json line{{"event", same ? "plan_updated" : "plan_loaded"}, {"steps", m_plan->steps.size()}};
+            if (resumed) line["resumed_at"] = m_index;
+            log(std::move(line), unix_ms);
             sync(settings);
         } catch (const std::exception& e) {
             m_error = e.what();
@@ -223,8 +253,80 @@ public:
     const std::map<std::string, std::string>& touched() const { return m_original; }
 
 private:
+    // What the last session left when the game closed in the middle of a plan.
+    struct Left {
+        struct Value { std::string own, step; };
+        std::string plan;
+        int index{};
+        std::map<int, std::string> answers;
+        std::map<std::string, Value> settings;
+    };
+
+    std::optional<Left> read_left() const {
+        try {
+            std::ifstream in{m_folder / "state.json", std::ios::binary};
+            if (!in) return {};
+            const auto json = Json::parse(in);
+            if (json.at("version") != 1) return {};
+            Left left;
+            left.plan = json.at("plan").get<std::string>();
+            left.index = (std::max)(0, json.at("index").get<int>());
+            for (const auto& [index, answer] : json.at("answers").items()) left.answers[std::stoi(index)] = answer.get<std::string>();
+            for (const auto& [key, value] : json.at("settings").items()) {
+                if (valid_id(key)) left.settings[key] = {value.at("own").get<std::string>(), value.at("step").get<std::string>()};
+            }
+            return left;
+        } catch (const std::exception&) { return {}; } // cut off: as without one
+    }
+
+    // Written before a setting is switched, beside the old one and swapped in.
+    void keep_state() const {
+        std::error_code ec;
+        const auto path = m_folder / "state.json", fresh = m_folder / "state.json.new";
+        if (finished()) {
+            std::filesystem::remove(path, ec);
+            return;
+        }
+        Json answers = Json::object(), values = Json::object();
+        for (const auto& [index, answer] : m_answers) answers[std::to_string(index)] = answer;
+        for (const auto& [key, own] : m_original) {
+            const auto& wanted = step()->settings;
+            const auto found = wanted.find(key);
+            values[key] = {{"own", own}, {"step", found == wanted.end() ? own : found->second}};
+        }
+        std::filesystem::create_directories(m_folder, ec);
+        {
+            std::ofstream out{fresh, std::ios::binary | std::ios::trunc};
+            out << Json{{"version", 1}, {"plan", m_plan->id}, {"index", m_index}, {"answers", answers}, {"settings", values}}.dump(1);
+            out.flush();
+            if (!out) return;
+        }
+        std::filesystem::rename(fresh, path, ec);
+    }
+
+    // The settings file keeps the player's own values while a step has others. If it does not say what the step
+    // set, it is right: the player may have changed the setting since. Otherwise the noted value is.
+    static std::string own_value(const std::string& key, const Left::Value& left, const Settings& settings) {
+        const auto now = settings.get ? settings.get(key) : std::nullopt;
+        return now && !same_value(*now, left.step) ? *now : left.own;
+    }
+
+    void put_back_left(const Settings& settings) {
+        if (!m_left) return;
+        for (const auto& [key, value] : m_left->settings) {
+            const auto now = settings.get ? settings.get(key) : std::nullopt;
+            const auto own = own_value(key, value, settings);
+            if (now && *now != own && settings.set) settings.set(key, own);
+        }
+        m_left.reset();
+        std::error_code ec;
+        std::filesystem::remove(m_folder / "state.json", ec);
+    }
+
     void unload(const Settings& settings, std::int64_t unix_ms, const char* why) {
         restore_all(settings);
+        std::error_code ec;
+        std::filesystem::remove(m_folder / "state.json", ec);
         log({{"event", "plan_unloaded"}, {"why", why}}, unix_ms);
         m_plan.reset();
         m_index = 0;
@@ -237,6 +339,14 @@ private:
     void sync(const Settings& settings) {
         ++m_revision;
         const auto* current = step();
+        if (current) {
+            for (const auto& [key, value] : current->settings) {
+                if (m_original.contains(key)) continue;
+                // An unknown key is left alone.
+                if (const auto before = settings.get ? settings.get(key) : std::nullopt) m_original[key] = *before;
+            }
+            keep_state();
+        }
         for (auto it = m_original.begin(); it != m_original.end();) {
             if (!current || !current->settings.contains(it->first)) {
                 if (settings.set) settings.set(it->first, it->second);
@@ -245,14 +355,15 @@ private:
                 ++it;
             }
         }
-        if (!current) return;
+        if (!current) {
+            keep_state(); // everything is put back
+            return;
+        }
         for (const auto& [key, value] : current->settings) {
-            if (!m_original.contains(key)) {
-                const auto before = settings.get ? settings.get(key) : std::nullopt;
-                if (!before) continue; // unknown key: leave it alone
-                m_original[key] = *before;
-            }
-            if (settings.set) settings.set(key, value);
+            const auto own = m_original.find(key);
+            if (own == m_original.end()) continue;
+            if (settings.set_for_a_while) settings.set_for_a_while(key, value, own->second);
+            else if (settings.set) settings.set(key, value);
         }
     }
 
@@ -281,5 +392,7 @@ private:
     std::filesystem::path m_folder;
     std::map<std::string, std::string> m_original;
     std::map<int, std::string> m_answers;
+    std::optional<Left> m_left;
+    bool m_looked_for_left{};
 };
 }

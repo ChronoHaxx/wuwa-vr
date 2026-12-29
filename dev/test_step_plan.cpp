@@ -181,6 +181,69 @@ int main() {
     runner.poll(folder, now, settings);
     check(runner.active() && !store.contains("VR_NotARealKey") && runner.touched().empty(), "an unknown key was written");
 
+    // The game closes in the middle of a plan; config.txt then holds what the settings were, as saved.
+    fs::remove(folder / "plan.json");
+    now += 1000;
+    runner.poll(folder, now, settings);
+    write(folder / "plan.json", sample().dump());
+    store = {{"VR_2DScreenMode", "false"}, {"UI_Size", "3.250000"}};
+    settings.set = [&](const std::string& key, const std::string& value) { store[key] = value == "1.5" ? "1.500000" : value; return true; };
+    const auto start = [&] { now += 1000; Runner next; next.poll(folder, now, settings); return next; };
+    {
+        auto first = start();
+        first.answer("Right eye only", {}, now, settings);
+        check(first.index() == 1 && store["UI_Size"] == "1.500000" && fs::exists(folder / "state.json"), "step 2 is on, and noted");
+    }
+    {
+        auto second = start(); // the plan's values were saved, as every version before this one did
+        check(second.index() == 1 && second.answer_for(0) == "Right eye only", "the plan did not go on where it stopped");
+        check(second.touched().at("UI_Size") == "3.250000" && second.touched().at("VR_2DScreenMode") == "false", "the player's own values were forgotten");
+        second.answer("Pass", {}, now, settings);
+        check(store["UI_Size"] == "3.250000" && store["VR_2DScreenMode"] == "true", "step 3 did not put the size back");
+    }
+    {
+        auto third = start();
+        third.answer("Pass", {}, now, settings);
+        third.answer("Pass", {}, now, settings);
+        check(third.finished() && store["VR_2DScreenMode"] == "false" && store["UI_Size"] == "3.250000", "the end did not put everything back");
+        check(!fs::exists(folder / "state.json"), "a finished plan left its state behind");
+    }
+    // A save writes the player's own value for a setting that a step has switched, if the host can do that.
+    std::map<std::string, std::string> own;
+    settings.set_for_a_while = [&](const std::string& key, const std::string& value, const std::string& mine) { own[key] = mine; return settings.set(key, value); };
+    {
+        auto plan_run = start();
+        check(plan_run.index() == 0, "a finished plan starts again from step 1");
+        plan_run.answer("No bars", {}, now, settings);
+        check(own.at("UI_Size") == "3.250000" && own.at("VR_2DScreenMode") == "false", "the host was not told the player's own values");
+    }
+    // The player changed the setting between the sessions: that is their value now.
+    store = {{"VR_2DScreenMode", "false"}, {"UI_Size", "4.000000"}};
+    {
+        auto next = start();
+        check(next.index() == 1 && next.touched().at("UI_Size") == "4.000000", "a value changed since was replaced by an old one");
+    }
+    // Closed in the middle again, and the plan is replaced or removed before the next start.
+    write(folder / "plan.json", other.dump(1));
+    {
+        auto next = start();
+        check(next.plan()->id == "ao-1" && next.index() == 0 && store["UI_Size"] == "4.000000" && store["VR_2DScreenMode"] == "false",
+            "another plan did not put the first one's settings back");
+        next.answer("Pass", {}, now, settings);
+    }
+    fs::remove(folder / "plan.json");
+    {
+        auto next = start();
+        check(!next.loaded() && store["UI_Size"] == "4.000000" && store["VR_2DScreenMode"] == "false" && !fs::exists(folder / "state.json"),
+            "a removed plan did not put its settings back at the next start");
+    }
+    write(folder / "plan.json", sample().dump());
+    write(folder / "state.json", "{\"version\": 1, \"pl");
+    {
+        auto next = start();
+        check(next.active() && next.index() == 0, "a cut-off state file stopped the plan");
+    }
+
     fs::remove_all(folder);
     std::cout << "PASS: " << checks << " guided test plan checks (temporary folder, fake settings)\n";
     return 0;

@@ -29,14 +29,14 @@ reason, in `%LOCALAPPDATA%\WuWa VR Manager\uninstall-result.txt`.
 | The simulator belongs to another package, or no runtime is registered | With the game closed, select **Use bundled simulator** and accept the Windows prompt. If missing CRT files are reported, install the Microsoft Visual C++ 2015–2022 Redistributable **x64** and retry. |
 | **Use headset** does not select SteamVR | It restores the runtime saved before the simulator, which may be Virtual Desktop. Set SteamVR as the OpenXR runtime in SteamVR's own settings. |
 | A cutscene or menu looks wrong in full VR | Hold LT + RT, then click R3 for the stereo screen (click again for full VR), or hold R3 for 0.8 seconds for mono theatre (hold again to go back). |
-| A story video does not switch screens by itself | **Automatic cinematic screen** is on the WuWa VR menu's **View** page; its status line says what it saw. The shortcut above works meanwhile. |
+| A story video does not switch screens by itself | **Automatic cinematic screen** is on the WuWa VR menu's **Views** page; its status line says what it saw. The shortcut above works meanwhile. |
 | Long scene or dialogue loading; a flat menu background moves with the headset | Both are known. Mono theatre helps with the moving background. Include the scene, view and how long it took in a report. |
-| The HUD or menus look squashed or out of place | WuWa VR menu → **Interface** → **Refresh HUD layout**. Opening and closing ESC also lays the HUD out again. |
+| The HUD or menus look squashed or out of place | WuWa VR menu → **HUD** → **Refresh HUD layout**. Opening and closing ESC also lays the HUD out again. |
 | ESC is blurred but its buttons are gone | The game UI is hidden: **L3 + B** (or the VR key + H) shows it again. |
 | Buttons move the mouse or the HUD | HUD / mouse mode is on: **L3 + LB** (or the VR key + M) returns to game controls. Release all buttons afterwards. |
-| The controls card does not show | Hold L3 for a full half second, or press L3 + Menu to keep it open, and check **Controls cards** on the **Interface** page. The card shows in the headset, not in the desktop window. |
+| The controls card does not show | Hold L3 for a full half second, or press L3 + Menu to keep it open, and check **Controls cards** on the **HUD** page. The card shows in the headset, not in the desktop window. |
 | SteamVR stutters | Keep **Native Stereo Fix** on. If it still stutters, note the build and headset software in a report. |
-| Far objects look darker or flatter in one eye | Lighting is refilled for both eyes after loading screens and teleports; **Refill far lighting now** on the **Graphics** page does it on demand. Report where, and which eye, if it stays. |
+| Far objects look darker or flatter in one eye | Lighting is refilled for both eyes after loading screens and teleports; **Refill far lighting now** on the **Views** page does it on demand. Report where, and which eye, if it stays. |
 | A character effect shows in one eye only | Keep **Native Stereo Fix** on, and report the character and build if it persists. |
 | The first-person torso shows while sprinting or gliding | **Animated** motion tracks best. Moving your head away from your body can still show it. |
 | The first-person view drops after swapping characters | Switch to the game camera and back, and note the character in a report. |

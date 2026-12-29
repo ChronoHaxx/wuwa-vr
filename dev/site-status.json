@@ -1,8 +1,8 @@
 {
-  "tag": "beta-1-2-8",
-  "previousTag": "beta-1-2-7",
-  "game": "3.8",
-  "appVersion": "1.2.8",
-  "buildId": "clients-uid-1-2-8",
+  "tag": "beta-4-0-0",
+  "previousTag": "beta-1-2-8",
+  "game": "4.0",
+  "appVersion": "4.0.0",
+  "buildId": "game-4-0-0",
   "installer": "WuWa-VR-Setup.exe"
 }

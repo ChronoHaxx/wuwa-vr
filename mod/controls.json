@@ -39,7 +39,7 @@
       "title": "03  CAMERAS",
       "rows": [
         {"keys": "LB + LT / RT", "action": "Fixed: farther / closer"},
-        {"keys": "Hold RB", "action": "Full speed while Polar walk is on"},
+        {"keys": "Hold RB", "action": "Full speed while Walk by default is on"},
         {"keys": "Left / right stick", "action": "Freecam: move / look", "when": "freecam"},
         {"keys": "LT / LB", "action": "Freecam: rise / descend", "when": "freecam"},
         {"keys": "RT / double RT", "action": "Freecam: boost / turbo", "when": "freecam"}

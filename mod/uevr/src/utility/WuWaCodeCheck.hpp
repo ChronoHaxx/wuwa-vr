@@ -3,6 +3,7 @@
 #include "WuWaLguiProbe.hpp"
 #include "WuWaSelfPort.hpp"
 #include "WuWaRender38.hpp"
+#include "WuWaRender40.hpp"
 
 namespace wuwa_code_check {
 namespace memory = wuwa_lgui_probe::detail;
@@ -36,10 +37,14 @@ inline uintptr_t verify(const char* route, std::span<const contract::Range> rang
     return base;
 }
 
-// The live address of a reference-build RVA: the reviewed 3.8 table first (WuWaRender38.hpp), then
-// the self-port. Routes verified with verify_portable take their hook addresses from here.
+// The live address of a reference-build RVA: the reviewed 4.0 or 3.8 table first (WuWaRender40.hpp,
+// WuWaRender38.hpp), then the self-port. Routes verified with verify_portable take their hook addresses from here.
 inline uintptr_t live_address(uint32_t reference) {
     const auto& live = wuwa_self_port::live();
+    const auto& build_40 = wuwa_self_port::build40();
+    if (const auto rva = wuwa_render_40::address(build_40, reference)) return live.base + *rva;
+    if (build_40.family() && wuwa_render_40::listed(reference))
+        throw std::runtime_error(fmt::format("game build {:x} (4.0) has no match for reviewed site {:x}", live.timestamp, reference));
     const auto& build = wuwa_self_port::build38();
     if (const auto rva = wuwa_render_38::address(build, reference)) return live.base + *rva;
     if (build.family() && wuwa_render_38::listed(reference))
@@ -50,22 +55,31 @@ inline uintptr_t live_address(uint32_t reference) {
 // verify() for routes that take every address from wuwa_self_port::at()/find(): on the reference
 // build the raw hashes must match as before; on a self-ported build each range must have been
 // found and be unchanged apart from moved call/jump targets and RIP displacements. On 3.8 a range
-// listed in WuWaRender38.hpp must match its reviewed live bytes exactly instead.
+// listed in WuWaRender38.hpp must match its reviewed live bytes instead (exactly on the reviewed build,
+// unchanged apart from moved targets on another 3.8 build); same for 4.0 and WuWaRender40.hpp.
 inline void verify_portable(const char* route, std::span<const contract::Range> ranges) {
     const auto& live = wuwa_self_port::live();
     if (live.state == wuwa_self_port::State::reference) { (void)verify(route, ranges); return; }
+    const auto& build_40 = wuwa_self_port::build40();
     const auto& build = wuwa_self_port::build38();
-    if (live.state != wuwa_self_port::State::moved && !build.family())
+    if (live.state != wuwa_self_port::State::moved && !build.family() && !build_40.family())
         throw std::runtime_error(fmt::format("{} refused: game build {:x} is not supported ({})", route, live.timestamp, live.reason));
     const auto module = GetModuleHandleW(nullptr);
-    size_t reviewed{};
+    size_t reviewed{}, reviewed_40{};
+    const auto read = [&](uint32_t rva, std::span<uint8_t> bytes) {
+        return uint64_t(rva) + bytes.size() <= live.image_size &&
+            memory::executable_site(live.base + rva, bytes.size(), module) &&
+            memory::guarded_copy(bytes.data(), reinterpret_cast<const void*>(live.base + rva), bytes.size());
+    };
     for (const auto& range : ranges) {
-        const auto approved = wuwa_render_38::check(build, range.rva, range.size, range.hash,
-            [&](uint32_t rva, std::span<uint8_t> bytes) {
-                return uint64_t(rva) + bytes.size() <= live.image_size &&
-                    memory::executable_site(live.base + rva, bytes.size(), module) &&
-                    memory::guarded_copy(bytes.data(), reinterpret_cast<const void*>(live.base + rva), bytes.size());
-            });
+        if (const auto approved = wuwa_render_40::check(build_40, range.rva, range.size, range.hash, read)) {
+            if (!*approved)
+                throw std::runtime_error(fmt::format("{} refused: reviewed 4.0 range {:x} does not match game build {:x}",
+                    route, range.rva, live.timestamp));
+            ++reviewed_40;
+            continue;
+        }
+        const auto approved = wuwa_render_38::check(build, range.rva, range.size, range.hash, read);
         if (approved) {
             if (!*approved)
                 throw std::runtime_error(fmt::format("{} refused: reviewed 3.8 range {:x}+{:x} does not match game build {:x}",
@@ -79,8 +93,10 @@ inline void verify_portable(const char* route, std::span<const contract::Range> 
                 range.size, found ? fmt::format("changed at {:x}", *found) : std::string{"not found"}, live.timestamp));
         }
     }
-    spdlog::info("[WuWaStereoCode] route={} verified_ranges={} image_size={:x} timestamp={:x} self_ported_from={:x} reviewed_3_8={}{}",
+    spdlog::info("[WuWaStereoCode] route={} verified_ranges={} image_size={:x} timestamp={:x} self_ported_from={:x} reviewed_3_8={}{}{}",
         route, ranges.size(), live.image_size, live.timestamp, wuwa_self_port::table::reference_timestamp, reviewed,
-        build.sibling() ? " (another 3.8 build, through the 3.8 self-port)" : "");
+        build.sibling() ? " (another 3.8 build, through the 3.8 self-port)" : "",
+        reviewed_40 ? fmt::format(" reviewed_4_0={}{}", reviewed_40,
+            build_40.sibling() ? " (another 4.0 build, through the 4.0 self-port)" : "") : std::string{});
 }
 } // namespace wuwa_code_check

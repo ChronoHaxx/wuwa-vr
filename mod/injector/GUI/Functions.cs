@@ -39,6 +39,24 @@ namespace Custom_UEVR_Injector
         public static Dictionary<string, object> config_txt_data { get; }
             = new Dictionary<string, object>();
 
+        // What the player clicked and is not in config.txt yet (ModSettingsFile).
+        private static readonly Dictionary<string, string> config_txt_changes = new Dictionary<string, string>();
+
+        public static void ChangeConfig(string key, string value)
+        {
+            config_txt_data[key] = value;
+            config_txt_changes[key] = value;
+            config_txt_update = true;
+        }
+
+        public static void SaveConfigChanges()
+        {
+            // Held by another program: tried again a second later.
+            if (config_txt_changes.Count > 0 && !ModSettingsFile.Change(Path.Combine(profile_path, "config.txt"), config_txt_changes)) return;
+            config_txt_changes.Clear();
+            config_txt_update = false;
+        }
+
         public static Dictionary<string, object> cvars_standard_data { get; }
             = new Dictionary<string, object>();
 
@@ -481,7 +499,8 @@ namespace Custom_UEVR_Injector
             GetAllConfig();
             UpdateInterfaceOptions(form);
             injector_config_update = true;
-            config_txt_update = true;
+            config_txt_changes.Clear(); // showing the settings also runs the click handlers
+            config_txt_update = false;
             cvars_standard_update = graphics_profile == null;
             user_script_update = graphics_profile == null;
         }

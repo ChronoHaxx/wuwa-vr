@@ -1,9 +1,10 @@
 #pragma once
 
+#include <chrono>
 #include <span>
 
 #include <d3d12.h>
-#include <dxgi.h>
+#include <dxgi1_4.h>
 #include <mutex>
 #include <wrl.h>
 
@@ -18,6 +19,9 @@
 #include <../../directxtk12-src/Inc/DescriptorHeap.h>
 
 #include "d3d12/CommandContext.hpp"
+#include <utility/WuWaPanelRelease.hpp>
+#include <utility/WuWaMemoryWatch.hpp>
+#include <utility/WuWaViewCurtain.hpp>
 #include <utility/WuWaSteadyView.hpp>
 #include "d3d12/TextureContext.hpp"
 #include "../WindowMode.hpp"
@@ -56,6 +60,8 @@ private:
     );
 
     void draw_spectator_view(ID3D12GraphicsCommandList* command_list, bool is_right_eye_frame);
+    // Graphics memory in the log after a switch of view, and while the card is full (WuWaMemoryWatch.hpp).
+    void watch_memory(VR* vr);
     void clear_backbuffer();
 
     template <typename T> using ComPtr = Microsoft::WRL::ComPtr<T>;
@@ -202,6 +208,11 @@ private:
         void initialize(XrSessionCreateInfo& session_info);
         std::optional<std::string> create_swapchains();
         void destroy_swapchains();
+        // Stereo screen and mono theatre panels (WuWaPanelRelease.hpp). Call begin_panels before a frame's copies:
+        // it hands over the pictures kept back from the last frame and decides how this frame's are handed over.
+        void begin_panels(bool screen, bool mono, bool alternate, bool settling);
+        void release_held_panels();
+        void forget_panels(); // the view changed: what the panels hold belongs to the old one
         void copy(uint32_t swapchain_idx, ID3D12Resource* src,
             std::optional<std::function<void(d3d12::CommandContext&, ID3D12Resource*)>> pre_commands = std::nullopt,
             std::optional<std::function<void(d3d12::CommandContext&)>> additional_commands = std::nullopt,
@@ -240,14 +251,52 @@ private:
             std::vector<std::unique_ptr<d3d12::TextureContext>> texture_contexts{};
             DXGI_FORMAT window_rtv_format{DXGI_FORMAT_UNKNOWN};
             uint32_t num_textures_acquired{0};
+            uint32_t failed_returns{0}; // frames in a row in which the runtime would not take an image back
             uint32_t last_acquired_texture{0};
             bool ever_acquired{false};
+            std::optional<uint32_t> held_image{}; // drawn, not handed over yet (at most one)
+            bool panel_shown{false};              // the runtime has a finished picture of the present view
         };
 
         std::unordered_map<uint32_t, SwapchainContext> contexts{};
         std::recursive_mutex mtx{};
         std::array<uint32_t, 2> last_resolution{};
         bool made_depth_with_null_defaults{false};
+        uint64_t remade_ms{}; // when a refusing runtime last had its swapchains made again
+        uint64_t retry_ms{};  // when to try again to make swapchains that could not be made; 0: all is well
+        bool depth_asked{};   // the swapchains were made again for the depth picture since its option was turned on
+
+        // Returns whether the runtime took the image.
+        bool release_image(uint32_t swapchain_idx, SwapchainContext& ctx);
+        // Gives back images an earlier frame could not hand over (WuWaPanelRelease.hpp). False: draw nothing this frame.
+        bool give_back_images(uint32_t swapchain_idx, SwapchainContext& ctx);
+        // Whether this swapchain exists and has its images.
+        bool made(runtimes::OpenXR::SwapchainIndex index) const;
+        bool depth_made(bool afr) const;
+        // After create_swapchains: when to try again if it could not make what the headset needs.
+        void plan_retry(bool afr);
+        // Waits for a panel's GPU work, at most 100 ms: a late GPU costs one stale picture, not a hang.
+        void finish_panel(d3d12::CommandContext& commands);
+
+        wuwa_panel_release::When panel_release{wuwa_panel_release::When::AtOnce};
+        bool panels_settling{false};
+        uint64_t panels_drawn_ms{};
+        bool queue_mismatch_logged{false};
+
+        // Time spent waiting for the screens' pictures, logged every 300 panels.
+        struct ScreenWait {
+            uint32_t count{};
+            uint32_t timeouts{};
+            float total_ms{};
+            float longest_ms{};
+
+            void add(float ms, bool timed_out) {
+                ++count;
+                timeouts += timed_out;
+                total_ms += ms;
+                if (ms > longest_ms) longest_ms = ms; // windows.h defines max as a macro
+            }
+        } screen_wait{};
 
         friend class D3D12Component;
     } m_openxr;
@@ -258,15 +307,15 @@ private:
     bool m_force_reset{true};
     bool m_last_afr_state{false};
     int m_last_presentation_mode{-1};
+    wuwa_memory_watch::Watch m_memory_watch{};
+    Microsoft::WRL::ComPtr<IDXGIAdapter3> m_memory_adapter{};
+    bool m_memory_adapter_tried{false};
+    wuwa_view_curtain::Curtain m_curtain{}; // OpenXR: black while the game follows a switch of view
     bool m_mono_openvr_ready{false};
     bool m_submitted_left_eye{false};
     // OpenXR: the world was ready on the previous submitted frame (see on_frame).
     bool m_world_was_ready{false};
     uint64_t m_pair_pending_since{}; // WuWa: VR start, before the second eye's scene capture exists
     uint32_t m_pair_pending_frames{};
-    // WuWa privacy: the whole HUD is masked until this tick after a view switch or HUD resize (see on_frame).
-    bool m_privacy_was_2d_screen{false};
-    uint64_t m_privacy_ui_size{};
-    uint64_t m_privacy_hold_until{};
 };
 } // namespace vrmod

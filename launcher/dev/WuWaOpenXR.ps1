@@ -41,6 +41,23 @@ function Test-WuWaSimulatorManifest([string]$Path) {
             [IO.Path]::GetFileName($Path) -eq 'openxr_simulator.json')
     } catch { return $false }
 }
+function Read-WuWaAvailableRuntimes {
+    # The runtimes Windows lists: manifest path and 0 (1 means switched off).
+    try { $key=Get-Item -LiteralPath ($script:WuWaOpenXRKey+'\AvailableRuntimes') -ErrorAction Stop } catch { return }
+    foreach ($path in $key.GetValueNames()) { if ($path) { [pscustomobject]@{Path=$path;Value=$key.GetValue($path)} } }
+}
+function Get-WuWaListedHeadset {
+    # For "Use headset" when no usable headset is saved, as when one simulator followed another: the first working
+    # headset runtime Windows lists, SteamVR before the others. wuwa_player.py listed_headset() picks the same one.
+    $works=@(Read-WuWaAvailableRuntimes | Where-Object { "$($_.Value)" -eq '0' } | ForEach-Object { [string]$_.Path } |
+        Where-Object { Test-WuWaHeadsetManifest $_ })
+    $steam=@($works | Where-Object { [IO.Path]::GetFileName($_) -like 'steamxr*' })
+    return [string](@($steam)+$works | Select-Object -First 1)
+}
+function Test-WuWaHeadsetManifest([string]$Path) {
+    if (-not $Path -or (Test-WuWaSimulatorManifest $Path)) { return $false }
+    try { Assert-WuWaRuntimeManifest $Path; return $true } catch { return $false }
+}
 function Assert-WuWaLaunchRuntime([string]$Path,[string]$Root) {
     Assert-WuWaRuntimeManifest $Path
     $simulator=[IO.Path]::GetFullPath((Join-Path $Root 'dev-tools\OpenXR-Simulator\openxr_simulator.json'))
@@ -81,8 +98,8 @@ function Get-WuWaRuntimePlan([ValidateSet('simulator','headset')][string]$Mode,[
     $missingSimulator=$hasActive -and (-not (Test-Path -LiteralPath $Values.Active -PathType Leaf)) -and
         [IO.Path]::GetFileName($Values.Active) -eq 'openxr_simulator.json'
     $isSimulator=$hasActive -and ($Values.Active -eq $simulator -or (Test-WuWaSimulatorManifest $Values.Active) -or $missingSimulator)
-    $target=if ($Mode -eq 'simulator') { $simulator } elseif ($isSimulator) { $Values.Previous } else { $Values.Active }
-    if (-not $target -or ($Mode -eq 'headset' -and ($target -eq $simulator -or (Test-WuWaSimulatorManifest $target)))) { throw 'No saved headset runtime is available. Set SteamVR, Quest Link or Virtual Desktop as OpenXR runtime in its own app first.' }
+    $target=if ($Mode -eq 'simulator') { $simulator } elseif (-not $isSimulator) { $Values.Active } elseif (Test-WuWaHeadsetManifest $Values.Previous) { $Values.Previous } else { Get-WuWaListedHeadset }
+    if (-not $target -or ($Mode -eq 'headset' -and ($target -eq $simulator -or (Test-WuWaSimulatorManifest $target)))) { throw 'Windows lists no working headset runtime. Start SteamVR, Quest Link or Virtual Desktop once, or set it as OpenXR runtime in its own app, then try again.' }
     Assert-WuWaRuntimeManifest $target
     if ($Mode -eq 'simulator') { $null=Assert-WuWaLaunchRuntime -Path $target -Root $Root }
     if ($Mode -eq 'simulator' -and $hasActive -and -not $isSimulator) { Assert-WuWaRuntimeManifest $Values.Active }

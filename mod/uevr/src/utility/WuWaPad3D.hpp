@@ -811,8 +811,10 @@ inline float cap(ImDrawList* list, ImFont* font, ImVec2 at, float px, const std:
 }
 
 // Just the key caps, compact, from the left: "[L3] + [B]", "[R3] ×2", "[Menu] 1 s" (tiles and the cards).
-inline void draw_keys(ImDrawList* list, ImFont* font, ImVec2 at, float px, float max_width, Device device, const Beats& beats) {
-    if (!list || !font || beats.empty()) return;
+// two_rows: long names ("Left trigger + Right trigger + Right stick") may take a second row above rather than shrink.
+// Returns the number of rows.
+inline int draw_keys(ImDrawList* list, ImFont* font, ImVec2 at, float px, float max_width, Device device, const Beats& beats, bool two_rows = false) {
+    if (!list || !font || beats.empty()) return 0;
     struct Piece { std::string text; bool key{}; };
     std::vector<Piece> pieces;
     for (size_t i = 0; i < beats.size(); ++i) {
@@ -823,35 +825,53 @@ inline void draw_keys(ImDrawList* list, ImFont* font, ImVec2 at, float px, float
             pieces.push_back({keys[k], true});
         }
         if (beats[i].taps >= 2) pieces.push_back({"\xC3\x97" + std::to_string(beats[i].taps)}); // ×2
-        if (beats[i].long_press > 0.0f) pieces.push_back({beats[i].long_press < 0.9f ? "0.5 s" : "1 s"});
+        if (beats[i].long_press > 0.0f) pieces.push_back({wuwa_l10n::text(beats[i].long_press < 0.9f ? N_("0.5 s") : N_("1 s"))});
     }
-    if (wuwa_l10n::right_to_left()) std::reverse(pieces.begin(), pieces.end());
-    const auto width = [&](float size) {
+    using Row = std::vector<Piece>;
+    const auto width = [&](const Row& row, float size) {
         float total = 0.0f;
-        for (const auto& piece : pieces) {
+        for (const auto& piece : row) {
             total += piece.key ? cap(list, font, {}, size, piece.text, true, true) : font->CalcTextSizeA(size, FLT_MAX, 0.0f, piece.text.c_str()).x;
             total += size * 0.3f;
         }
         return total;
     };
-    float size = px;
-    if (const float total = width(size); total > max_width && total > 0.0f) size *= max_width / total;
-    float x = at.x;
-    for (const auto& piece : pieces) {
-        if (piece.key) {
-            x += cap(list, font, {x, at.y}, size, piece.text, true);
-        } else {
-            list->AddText(font, size, {x, at.y + size * 0.2f}, IM_COL32(214, 175, 91, 220), piece.text.c_str());
-            x += font->CalcTextSizeA(size, FLT_MAX, 0.0f, piece.text.c_str()).x;
+    std::vector<Row> rows{pieces};
+    if (two_rows && width(pieces, px) > max_width * 1.15f) {
+        // Split after the "+" that leaves the longer row shortest.
+        float shortest = FLT_MAX;
+        for (size_t i = 0; i + 1 < pieces.size(); ++i) {
+            if (pieces[i].key || pieces[i].text != "+") continue;
+            const Row first(pieces.begin(), pieces.begin() + i + 1), second(pieces.begin() + i + 1, pieces.end());
+            if (const float longer = (std::max)(width(first, px), width(second, px)); longer < shortest) { shortest = longer; rows = {first, second}; }
         }
-        x += size * 0.3f;
     }
+    float size = px;
+    for (const auto& row : rows) {
+        if (const float total = width(row, px); total > max_width && total > 0.0f) size = (std::min)(size, px * max_width / total);
+    }
+    for (size_t i = 0; i < rows.size(); ++i) {
+        auto& row = rows[i];
+        if (wuwa_l10n::right_to_left()) std::reverse(row.begin(), row.end());
+        float x = at.x;
+        const float y = at.y - static_cast<float>(rows.size() - 1 - i) * size * 1.8f;
+        for (const auto& piece : row) {
+            if (piece.key) {
+                x += cap(list, font, {x, y}, size, piece.text, true);
+            } else {
+                list->AddText(font, size, {x, y + size * 0.2f}, IM_COL32(214, 175, 91, 220), piece.text.c_str());
+                x += font->CalcTextSizeA(size, FLT_MAX, 0.0f, piece.text.c_str()).x;
+            }
+            x += size * 0.3f;
+        }
+    }
+    return static_cast<int>(rows.size());
 }
 
 // The steps on one line, the one playing bright: "Hold [LT]+[RT]  ›  then click [R3]". Centred on at.x (or
 // starting there), shrinking to max_width. Returns the line's height.
 inline float draw_captions(ImDrawList* list, ImFont* font, ImVec2 at, float px, float max_width, Device device, const Beats& beats,
-    int playing, bool centred = true) {
+    int playing, bool centred = true, float* drawn_width = nullptr) {
     if (!list || !font || beats.empty()) return 0.0f;
     struct Piece { std::string text; bool key{}; bool bright{}; bool chevron{}; };
     std::vector<Piece> pieces;
@@ -874,14 +894,13 @@ inline float draw_captions(ImDrawList* list, ImFont* font, ImVec2 at, float px, 
                 if (k > 0) caps.push_back({"+", false, bright});
                 caps.push_back({keys[k], true, bright});
             }
-            if (rtl) std::reverse(caps.begin(), caps.end());
             body.insert(body.end(), caps.begin(), caps.end());
             if (slot + 3 < logical.size()) body.push_back({wuwa_l10n::visual(logical.substr(slot + 3)), false, bright});
         }
-        if (rtl) std::reverse(body.begin(), body.end());
         step.insert(step.end(), body.begin(), body.end());
         pieces.insert(pieces.end(), step.begin(), step.end());
     }
+    // Once, for the whole line: read from the right it is then "Hold [LT]+[RT]  ‹  then click [R3]", like the English.
     if (rtl) std::reverse(pieces.begin(), pieces.end());
     const auto width = [&](float size) {
         float total = 0.0f;
@@ -897,6 +916,7 @@ inline float draw_captions(ImDrawList* list, ImFont* font, ImVec2 at, float px, 
         size *= max_width / total;
         total = width(size);
     }
+    if (drawn_width) *drawn_width = total;
     float x = centred ? at.x - total * 0.5f : at.x;
     const float cap_px = size * 0.8f, cap_h = cap_px * 1.45f;
     const float line_h = (std::max)(size, cap_h);

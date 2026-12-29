@@ -6,6 +6,7 @@ local cb = uevr.sdk.callbacks
 local B = {UP=1, DOWN=2, LEFT=4, RIGHT=8, MENU=16, VIEW=32, L3=64, R3=128,
     LB=256, RB=512, A=4096, B=8192, X=16384, Y=32768}
 local slots, actions = {}, {}
+local holds={} -- per pad: L3 held while shortcuts are on other buttons (process_pad)
 local input_source=nil
 local selected, selected_at, mode, prior_mode = nil, -100, 0, 0
 local input, frame, base, free, owner, mesh_cache = nil, nil, nil, nil, nil, nil
@@ -51,24 +52,17 @@ do
     if ready and type(instance)=="table" then scene.log=instance
     else functions.log_warn("[WuWaScene] module unavailable: "..tostring(found and instance or module)) end
 end
--- The user ID texts hidden at the source (wuwa_uid_hide.lua, 1.2.7): the game never draws them, so no view switch can
--- show them. 1.2.8: the HUD UID and the ESC profile ID row; each reports a steady hide to the plugin, which then
--- drops that black box (WuWaPrivacy_UidHidden / _ProfileIdHidden; any other state keeps the box).
-local uid={items={}}
+-- The player ID texts: the plugin lists them, wuwa_uid_hide.lua keeps the game from drawing them (1.2.7; every screen
+-- since 4.0.0). WuWaPrivacy_Hidden tells the plugin whether that worked, for its note during a recording.
+local uid={hide=nil,class=false,look_at=0,error=nil,sent=nil,sent_at=0}
 do
     local found,module=pcall(require,"wuwa_uid_hide")
-    for _,item in ipairs({{key="WuWaPrivacy_UidHidden",spec="UID"},{key="WuWaPrivacy_ProfileIdHidden",spec="PROFILE",menu=true}}) do
-        local ready,instance=false,nil
-        if found and type(module)=="table" and type(module.new)=="function" then
-            ready,instance=pcall(module.new,{api=uevr.api,types=uevr.types},module[item.spec])
-        end
-        if ready and type(instance)=="table" then item.hide=instance
-        else
-            item.hide={tick=function() end,restore=function() end,status=item.spec..": module unavailable"}
-            functions.log_warn("[WuWaUID] module unavailable: "..tostring(found and instance or module))
-        end
-        uid.items[#uid.items+1]=item
+    local ready,instance=false,nil
+    if found and type(module)=="table" and type(module.new)=="function" then
+        ready,instance=pcall(module.new,{api=uevr.api,log=function(line) functions.log_info("[WuWaUID] "..line) end})
     end
+    if ready and type(instance)=="table" then uid.hide=instance
+    else functions.log_warn("[WuWaUID] module unavailable: "..tostring(found and instance or module)) end
 end
 local function set(k,v) vr.set_mod_value(k,tostring(v)) end
 local function has(b,mask) return b & mask ~= 0 end
@@ -491,10 +485,35 @@ end
 
 local function choose_input_source(source)
     if input_source~=source then
-        input_source=source; slots={}; actions={}; selected=nil; input=nil
+        input_source=source; slots={}; holds={}; actions={}; selected=nil; input=nil
     end
 end
-local function process_pad(index,state,result)
+-- Shortcuts on other buttons (4.0.2, utility/WuWaShortcutKeys.hpp). Everything below knows each shortcut by the button it
+-- shipped with. While L3 is held, the buttons that were moved are handed to it under those names, and what it leaves for
+-- the game goes back under their own. With nothing moved, none of this runs.
+local PLACES={{bit=B.A},{bit=B.B},{bit=B.LB},{bit=B.RB},{trigger="bLeftTrigger"},{trigger="bRightTrigger"},{bit=B.VIEW},{bit=B.MENU},{bit=B.DOWN}}
+local PLACE_BITS=B.A|B.B|B.LB|B.RB|B.VIEW|B.MENU|B.DOWN
+local moved={raw="",to=nil}
+local function moved_buttons()
+    local raw=get("WuWaControls_PadMap") or ""
+    if raw==moved.raw then return moved.to end
+    moved.raw=raw; moved.to=nil
+    local to,count={},0
+    for one in raw:gmatch("[^,]+") do
+        local place=math.tointeger(tonumber(one))
+        count=count+1
+        if not place or place<0 or place>=#PLACES or count>#PLACES or to[place+1] then return nil end
+        to[place+1]=count -- the button at this place: the shortcut that shipped on place `count`
+    end
+    if count==#PLACES then moved.to=to end
+    return moved.to
+end
+local function shortcuts_off()
+    return not enabled("WuWaControls_Enabled") or not enabled("WuWaControls_Focused") or
+        enabled("VR_WuWaGamepadPassthrough") or functions.is_drawing_ui()
+end
+-- shown: the buttons as they are really held, for the controls card.
+local function process_shortcuts(index,state,result,shown)
     -- New native callback provides a value copy of the result, avoiding a raw
     -- pointer read. A disconnected pad's undefined state must never be consumed.
     if result~=0 or not state then
@@ -503,8 +522,8 @@ local function process_pad(index,state,result)
         return
     end
     local p=copy(state.Gamepad)
-    if not enabled("WuWaControls_Enabled") or not enabled("WuWaControls_Focused") or
-        enabled("VR_WuWaGamepadPassthrough") or functions.is_drawing_ui() then
+    shown=shown or p
+    if shortcuts_off() then
         slots={}; actions={}; selected=nil; input=nil; return
     end
     local t=now()
@@ -538,7 +557,8 @@ local function process_pad(index,state,result)
     local card=(s.l3_at and t-s.l3_at>=0.5 and "l3") or (s.trig_at and t-s.trig_at>=0.5 and "views") or nil
     -- A long hold is not a click: it never counts toward double L3.
     if card=="l3" then s.lone_l=false end
-    s.card=card and string.format("%s:%d:%d:%d",card,b,lt_down and 1 or 0,rt_down and 1 or 0) or nil
+    s.card=card and string.format("%s:%d:%d:%d",card,shown.wButtons,shown.bLeftTrigger>=30 and 1 or 0,
+        shown.bRightTrigger>=30 and 1 or 0) or nil
     s.card_at=t
     if l3 and r3 then
         actions.view=nil
@@ -711,6 +731,79 @@ local function process_pad(index,state,result)
     s.previous=b
 end
 
+local function process_pad(index,state,result)
+    local to=moved_buttons()
+    local h=holds[index]
+    if result~=0 or not state or (not to and not h) or shortcuts_off() then -- then every button is the game's
+        holds[index]=nil; return process_shortcuts(index,state,result)
+    end
+    local g=state.Gamepad
+    local raw,l3=copy(g),has(g.wButtons,B.L3)
+    local function held(i) local one=PLACES[i]; return one.bit and has(raw.wButtons,one.bit) or one.trigger and raw[one.trigger]>=30 end
+    if not h then h={l3=false,on=false,first={},over={},pulled={},was={}}; holds[index]=h end
+    if l3 and not h.l3 then
+        -- With both triggers down already this L3 belongs to them (blur, the stereo screen). A moved button that was down
+        -- before L3 is the game's: no shortcut, and as with the shipped ones the game gets it again once L3 is up. One that
+        -- was not moved goes through as ever, and one pressed together with L3 is a shortcut.
+        h.on=to~=nil and not (held(5) and held(6)); h.first={}; h.pulled={}
+        if h.on then
+            for i=1,#PLACES do
+                h.first[i]=held(i) and h.was[i] and to[i]~=i and not (PLACES[i].trigger and PLACES[to[i]].trigger) or nil
+            end
+        end
+    elseif h.l3 and not l3 then
+        -- A moved one pressed for a shortcut and still down when L3 comes up reaches nothing until it is let go.
+        if h.on then
+            local s=slots[index]
+            for i=1,#PLACES do
+                if held(i) and h.was[i] and not h.first[i] and not (to and to[i]==i) then h.over[i]=true
+                elseif h.first[i] and held(i) and s and PLACES[i].bit then s.previous=s.previous|PLACES[i].bit end -- back, not pressed anew
+            end
+        end
+        h.on=false
+    end
+    h.l3=l3
+    local waiting=false
+    for i=1,#PLACES do
+        h.was[i]=held(i)
+        if not h.was[i] then h.first[i]=nil; h.over[i]=nil; h.pulled[i]=nil elseif h.over[i] then waiting=true end
+    end
+    if not (h.on and to) and not waiting then
+        if not to then holds[index]=nil end
+        return process_shortcuts(index,state,result)
+    end
+    local buttons=raw.wButtons&~PLACE_BITS
+    local triggers={bLeftTrigger=0,bRightTrigger=0}
+    local as={} -- the place each held button is handed over as; none: it reaches neither the shortcuts nor the game
+    for i=1,#PLACES do
+        local from=PLACES[i]
+        if held(i) and not h.over[i] and not h.first[i] then
+            local place=h.on and to and to[i] or i
+            local target=PLACES[place]
+            if target.trigger then
+                as[i]=place; triggers[target.trigger]=from.trigger and raw[from.trigger] or 255
+            else
+                -- A trigger in a button's place counts once it is pulled well in, until it is let go.
+                if from.trigger and h.on and raw[from.trigger]>=180 then h.pulled[i]=true end
+                if from.bit or not h.on or h.pulled[i] then as[i]=place; buttons=buttons|target.bit end
+            end
+        end
+    end
+    g.wButtons=buttons; g.bLeftTrigger=triggers.bLeftTrigger; g.bRightTrigger=triggers.bRightTrigger
+    process_shortcuts(index,state,result,raw)
+    -- L3 with a button kept back was no click of L3 alone.
+    if h.on and slots[index] then for i=1,#PLACES do if held(i) and not as[i] then slots[index].lone_l=false end end end
+    local left={wButtons=g.wButtons,bLeftTrigger=g.bLeftTrigger,bRightTrigger=g.bRightTrigger}
+    buttons=left.wButtons&~PLACE_BITS; triggers.bLeftTrigger=0; triggers.bRightTrigger=0
+    for i,place in pairs(as) do
+        local target,from=PLACES[place],PLACES[i]
+        if target.bit and has(left.wButtons,target.bit) or target.trigger and left[target.trigger]>=30 then
+            if from.bit then buttons=buttons|from.bit else triggers[from.trigger]=raw[from.trigger] end
+        end
+    end
+    g.wButtons=buttons; g.bLeftTrigger=triggers.bLeftTrigger; g.bRightTrigger=triggers.bRightTrigger
+end
+
 -- Keyboard and mouse (1.2.7, utility/WuWaKeyboard.hpp): the plugin owns the keys. With the VR key held
 -- (` by default) it carries out most shortcuts itself and counts the camera ones for this script, which keeps
 -- the camera to go back to; in freecam it reports the flight keys and the mouse movement it kept from the game.
@@ -799,7 +892,7 @@ local function poll_playstation()
     end
     if not valid_report then
         if input_source and input_source:sub(1,3)=="ps:" then
-            input_source=nil; slots={}; actions={}; selected=nil; input=nil
+            input_source=nil; slots={}; holds={}; actions={}; selected=nil; input=nil
         end
         return
     end
@@ -1200,8 +1293,9 @@ local function tick(_,delta)
         if actions.firstperson then toggle_camera(3) end
         if actions.fixed then choose_camera(mode==1 and 0 or 1) end
         if actions.motion and mode==3 then
-            if motion()==3 then set("WuWaControls_FirstMotion",prior_motion)
-            else prior_motion=motion(); set("WuWaControls_FirstMotion",3) end
+            -- The motion to go back to is a saved setting: it was forgotten at every start of the game.
+            if motion()==3 then set("WuWaControls_FirstMotion",math.floor(number("WuWaControls_FirstMotionBefore",prior_motion,0,2)))
+            else prior_motion=motion(); set("WuWaControls_FirstMotionBefore",prior_motion); set("WuWaControls_FirstMotion",3) end
         end
     end
     if actions.hud then set("VR_EnableGUI",not enabled("VR_EnableGUI")) end
@@ -1285,7 +1379,8 @@ local function tick(_,delta)
         end
     elseif p and not menu and not adjust and (mode==1 or mode==3) then
         local key=mode==3 and "WuWaControls_FirstUp" or "WuWaControls_FixedHeight"
-        local default=mode==3 and 0 or 30
+        -- The shipped heights (test_camera_height.lua; the menu reads them from wuwa-profile-defaults.txt).
+        local default=mode==3 and 9 or 30
         if has(p.wButtons,B.L3) and has(p.wButtons,B.Y)~=has(p.wButtons,B.X) then
             local maximum=mode==3 and 100 or 400
             local speed=mode==3 and 15 or 60
@@ -1327,7 +1422,7 @@ local function tick(_,delta)
                 yaw=first_person_offset_yaw(pawn,base.rot.y,rot.y)
                 local f=number("WuWaControls_FirstForward",5,-100,100); local r=number("WuWaControls_FirstRight",0,-100,100)
                 pos.x=pos.x+math.cos(yaw)*f-math.sin(yaw)*r; pos.y=pos.y+math.sin(yaw)*f+math.cos(yaw)*r
-                pos.z=pos.z+number("WuWaControls_FirstUp",0,-100,100)
+                pos.z=pos.z+number("WuWaControls_FirstUp",9,-100,100)
                 -- When late sampling is selected, preserve the unmodified game
                 -- rotation for the draw callback; do not integrate animation twice.
             end
@@ -2174,7 +2269,7 @@ local function update_camera_before_draw()
         local f=number("WuWaControls_FirstForward",5,-100,100); local r=number("WuWaControls_FirstRight",0,-100,100)
         pos.x=pos.x+math.cos(yaw)*f-math.sin(yaw)*r
         pos.y=pos.y+math.sin(yaw)*f+math.cos(yaw)*r
-        pos.z=pos.z+number("WuWaControls_FirstUp",0,-100,100)
+        pos.z=pos.z+number("WuWaControls_FirstUp",9,-100,100)
         if valid(pos) then
             frame.pos=pos
             frame.rot=rot
@@ -2208,26 +2303,24 @@ cb.on_pre_viewport_client_draw(function()
         pcall(hider.restore,"error")
         if hider.error~=tostring(hide_err) then hider.error=tostring(hide_err); functions.log_warn("[WuWaHide] "..hider.error:sub(1,200)) end
     end
-    -- Whenever the privacy setting isn't Off, not only while recording: a hidden ID costs the player nothing.
-    local want_hidden,t=number("WuWaPrivacy_Mode",1,0,2)>0,now()
-    for _,item in ipairs(uid.items) do
-        local hide=item.hide
-        -- The ESC row follows "Also hide the profile ID row", like its box.
-        local want=want_hidden and (not item.menu or enabled("WuWaPrivacy_ProfileID"))
-        local scan=not item.menu or get("WuWaPrivacy_MenuShown")=="1"
-        local uid_ok,uid_err=pcall(hide.tick,hide,t,want,scan)
+    -- The list is empty while Hide player IDs is off. It applies at any time, not only while recording: a hidden ID
+    -- costs the player nothing.
+    if uid.hide then
+        local t=now()
+        if not uid.class and t>=uid.look_at then
+            -- LGUI's text class, found once: from then on the plugin sees every text the game makes.
+            uid.look_at=t+2
+            local class_ok,class=pcall(function() return uevr.api:find_uobject("Class /Script/LGUI.UIText") end)
+            if class_ok and class then uid.class=true; set("WuWaPrivacy_TextClass",class:get_address()) end
+        end
+        local uid_ok,uid_err=pcall(uid.hide.tick,uid.hide,get("WuWaPrivacy_Texts"))
         if not uid_ok then
-            pcall(hide.restore,hide,"error")
-            if item.error~=tostring(uid_err) then item.error=tostring(uid_err); functions.log_warn("[WuWaUID] "..item.error:sub(1,200)) end
+            pcall(uid.hide.restore,uid.hide)
+            if uid.error~=tostring(uid_err) then uid.error=tostring(uid_err); functions.log_warn("[WuWaUID] "..uid.error:sub(1,200)) end
         end
-        local status=tostring(hide.status)
-        if item.said~=status and not status:find(": looking$") and not status:find(": waiting for a menu$") then
-            item.said=status; functions.log_info("[WuWaUID] "..status)
-        end
-        -- "1" only while the text stayed at alpha 0; refreshed every 0.25 s, since the plugin trusts it for 1 s.
-        local steady=uid_ok and hide.hidden==true and hide.steady==true
-        if steady~=item.sent or (steady and (t<(item.sent_at or 0) or t-(item.sent_at or 0)>=0.25)) then
-            set(item.key,steady and "1" or "0"); item.sent,item.sent_at=steady,t
+        local confirmed=uid_ok and uid.hide.confirmed==true
+        if confirmed~=uid.sent or t<uid.sent_at or t-uid.sent_at>=1 then
+            set("WuWaPrivacy_Hidden",confirmed and "1" or "0"); uid.sent,uid.sent_at=confirmed,t
         end
     end
     if not enabled("WuWaControls_Recording") then

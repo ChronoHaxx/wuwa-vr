@@ -1,204 +1,164 @@
 # Put the view and HUD where you want them
 
-Most settings apply live. A native DLL change needs a restart; adjusting a HUD
-or camera option normally does not.
+Open the WuWa VR menu with **L3 + R3** (click both sticks in at once) or **Insert**.
+**LB / RB** change the page, the left stick moves, **A** chooses, **B** closes. **More
+settings** is the last row of a page. Everything here takes effect at once and is
+saved when you close the menu. A gold dot beside an option means you changed it;
+**X** puts it back.
 
-## When an effect differs between eyes
+Some rarer options are only in the *classic menu*, the window of UEVR, the program
+this mod is built on: **HUD → More settings → All settings (classic UEVR menu)**.
 
-Open **WuWa Controls > Stereo rendering compatibility**. **Use separate-eye
-renderer** selects UEVR's Synchronized Sequential / Skip Draw path. **Use native
-stereo** returns to the ordinary native path. The restore button restores the
-renderer settings from before the comparison. Camera, HUD placement and Xbox
-controls stay as you set them. Opening the section changes nothing.
+## Three ways to see the game
 
-The owner's September 26 comparison produced a **black scene with the HUD still
-visible**. Keep native stereo selected for normal play. The 14:09 and later candidates
-repairs stale OpenXR depth metadata and rejects depth rectangles outside their
-swapchain, but this has not established a fix for the black scene or the native
-NPC labels, doubled reflections and one-eye character effects.
-See [UEVR's rendering guide](https://docs.uevr.io/#quick-overview-of-rendering-methods).
-Both comparison choices keep Native Stereo Fix off. UEVR saves the renderer you
-leave selected. The image may pause while its targets rebuild.
+| View | What it is like | Good for |
+| --- | --- | --- |
+| Full VR | You stand in the world. | Exploring, fights, first person |
+| Stereo screen | A big 3D screen, framed like the flat game. | Story scenes, menus |
+| Mono theatre | A big flat screen, the same picture in both eyes. | Effects or menus that look different in each eye |
 
-Keep the current native mode if the alternative looks worse. No GPU frame
-capture or replacement shader is bundled, and neither a menu toggle nor a
-successful compile establishes that the one-eye effects are fixed.
+Hold **LT + RT**, then click **R3** to go between full VR and the stereo
+screen, or hold **R3** for 0.8 seconds for mono theatre. On the **Views** page,
+**Automatic cinematic screen** shows story videos in mono theatre and story pictures
+on the stereo screen, then brings your view back. **Story scenes use** decides what
+conversations do; as supplied they keep the view you have. **3D depth** sets how strong the 3D
+is on the stereo screen.
 
-## Three HUD arrangements
+## If something looks different in each eye
 
-| Feel | Setting |
+1. **Mono theatre** shows both eyes the same picture, so the difference is gone
+   while you use it. It is the quickest way through one bad scene.
+2. Far hills or buildings darker in one eye: **Refill far lighting now**, on the
+   **Views** page under **More settings**.
+3. A mirrored floor or water that does not meet what stands on it:
+   **Reflection correction**, in the same place. A line under it says whether a
+   mirror is being corrected where you stand.
+4. Blur in one eye: on the **Views** page under **More settings**, set **Copy from** to
+   **Auto**. If it stays, try **First view**, then **Second view**.
+
+Leave **Native Stereo Fix** in the classic menu on, as supplied. The buttons under
+**VR → Advanced compatibility and diagnostics → Stereo rendering compatibility** draw
+one eye after the other instead. In this game that has given a black world with only
+the HUD left, so there is no reason to use them for play. **Restore renderer from
+before this comparison** undoes it.
+
+If it still looks wrong, save a report on the **Record** page and say what each
+eye sees.
+
+## The HUD
+
+The HUD is the game's own display: the map, health, buttons and menus. These are on
+the **HUD** page:
+
+| You want | Set |
 | --- | --- |
-| Personal HUD that moves with your gaze | Enable follow-view, then set size, distance and vertical offset. |
-| Panel placed in front of you | Disable follow-view, sit comfortably, then recenter. |
-| HUD at the edges of the 6DOF window | Enable the window, attach the HUD to it and adjust coverage. |
+| A HUD that stays in front of your eyes | **HUD follows your head** on |
+| A HUD that stays in place while you look around | **HUD follows your head** off, then recenter with L3 + A |
+| A bigger or nearer HUD | **HUD size** and **HUD distance**. If small text is hard to read, raise the size as well |
+| It higher, lower or to one side | **Up / down** and **Left / right**, under **More settings** |
 
-These are still stereo panels with a chosen distance. Following your view is
-not a promise of zero eye strain. A closer panel is not automatically easier to
-read: increase its physical size as well, and keep important text away from
-the extreme edges. The headset is the final check; a flat spectator capture
-cannot establish comfortable stereo fusion.
+**L3 + B** hides the game's UI, and its menus with it. A small red note stays to
+remind you, and L3 + B brings everything back. If the HUD looks squashed after a
+change of view, use **Refresh HUD layout**, under **More settings**.
 
-Use **L3 + B** to hide/show the game UI. It also hides menus. The control-recovery
-candidate keeps a small red recovery hint visible while UI is hidden; detected
-menus get a larger warning. Some game menus do not expose the cursor signal.
-Use L3+B or **Show game UI now** in WuWa Controls to restore it.
+## Recenter and world scale
 
-## Recenter is not world scale
+**L3 + A** makes the way you face the new "forward". To move your seat back to the
+middle as well, turn on **L3 + A resets position too** (**Camera** page, **More
+settings**).
 
-**L3 + A** recenters the view. Position reset can be enabled separately. World
-scale changes the relation between physical head movement and game units, so it
-can change perceived height and offsets. Keep it steady while tuning first
-person. Use camera height and forward offset for camera placement, rather than
-maxing world scale to compensate.
+**World scale** on the **Camera** page changes how big the world feels. It also
+changes how far your head movements carry you in the game, so set it first and
+leave it alone while you adjust heights. To sit higher or nearer, use **Height** or
+the **Camera offset** instead.
 
-The OpenXR Simulator's Home key resets its own simulated pose. UEVR has a
-separate origin, and the game has another camera. Resetting one does not reset
-all three. In the simulator, release mouse capture, focus its preview, press
-Home, then recenter UEVR. A real headset uses its tracking pose instead.
+## If you feel unwell
+
+Stop as soon as you notice it. Later, try these one at a time:
+
+- **Keep the horizon level** on the **Camera** page: the right stick stops tipping your view
+  up and down, so only your own head does that.
+- **Smooth camera turns** and **Smooth camera tilt**, on the same page.
+- **Comfort** as the first-person **Motion**, or the game camera instead of first
+  person.
+- The stereo screen for long fights and story scenes.
+- A lower **Render resolution** on the **Views** page if the picture stutters.
+  Stutter alone can make you feel sick.
 
 ## First person
 
-Use L3+View, then compare walking, sprinting, wing flight and character swaps.
-The head can be hidden while the body stays visible, but leaning, animation and
-camera placement can still expose the torso. In the 15:39 control-recovery
-candidate, use **WuWa Controls > First person** (older builds placed this in
-**Camera and gameplay controls > Camera customization**):
+**L3 + View** goes in and out of first person. The **Camera** page then has:
 
-| First person motion | What follows you |
+| Motion | What your view does |
 | --- | --- |
-| Custom / saved behavior | The previous animation and horizon checkboxes. |
-| Comfort | Stable height relative to the character, with a level horizon. |
-| Animated position + stick pitch | Updated head/neck position after animation, with normal game-camera pitch. |
-| Full animation rotation | Character turns and animated bone rotation, including pitch and roll. Experimental; can be intense. |
+| **Comfort** | Keeps a steady height and a level horizon. Start here. |
+| **Animated** | Follows your character's head as it moves; the right stick still looks up and down. |
+| **Full animation** | Also turns and tilts with the head. Experimental and intense. |
+| **Custom** | Uses the separate options in the classic menu. |
 
-The last three choices sample after animation, before drawing. Full animation
-calibrates rig axes to the pose where you enter first person; enter while
-standing neutrally. Choose Animated position for ordinary right-stick aiming.
-The owner reported that Animated position + stick pitch now tracks sprinting,
-grappling and wing flight well. The 17:30 candidate preserves that path. In first
-person, **L3 + D-pad Down** switches full animation on/off, returning to the
-previous motion choice. Close UEVR and game menus before using this shortcut.
+**L3 + D-pad down** turns full animation on and off while you play. Go into first
+person while your character stands still, because full animation takes that pose as
+"straight ahead". Full animation does not work together with **Keep the horizon level** or
+with aiming by head; the classic menu's **First person** section then shows a warning,
+and **Use game aim for full animation** beside it puts it right.
 
-Under **Full animation: stick override**, choose exact animation or game view
-while either stick is active. The owner prefers the latter: animation returns
-after 0.4 seconds with both sticks neutral. **Smooth transition between animation
-and game view** blends that handover. The 17:30 supplied profile enables it at
-0.2 seconds; older saved profiles retain their choice. Reported movement-mode
-changes also trigger a blend. Custom flight states that do not expose a change
-cannot be detected by this signal. Legacy pitch-only is under **Aiming and
-right-stick pitch**. These choices only affect full animation. Its game-view
-override now uses the blended view's yaw for eye offsets, so walking backward
-does not turn the offset behind the head while the view stays forward. This has
-regression checks; game-aim disagreement remains under investigation.
+**Your body** chooses what you see of your character:
 
-The 20:11 candidate also removes the old camera-angle lag after a handover ends
-and starts the return blend from the last displayed game view. It retains game-view
-rotation if global headset/controller aim or Decoupled Pitch conflicts with full
-animation. The warning beside the motion selector explains how to restore compatible
-settings without silently changing your global aim choice. This does not establish
-headset-aligned grapple targeting.
+- **Hide head, full shadow** (supplied): your body and a complete shadow, with no
+  head in the way.
+- **Hide head**: the same, but the shadow has no head either.
+- **Hide body, keep shadow** or **Hide body**: nothing of yourself in view.
+- **Show all**: everything, the head included.
 
-**Character visibility** is a separate choice. **Hide head bones; keep body**
-keeps the visible body but also removes head geometry from the shadow. Its
-camera reconstructs the head from a visible parent bone, which is an
-approximation. **Hide body; keep original shadows** leaves head bones intact for
-tracking and requests hidden shadows only from components that were visible
-shadow casters before the mod hid them. It no longer enables unused equipment
-casters, addressing the reported duplicate wing shadows.
+You can still see your own chest when you lean, or in unusual animations. If your
+view drops into the body after you change characters, go to the game camera and
+back. Don't correct it with a large height: the next character would be wrong
+instead.
 
-**Hide head bones; full shadow copy** keeps the body visible and
-uses a hidden, non-colliding pose copy for the original caster's shadow. The
-visible head stays hidden. The 15:39 candidate repaired automatic swap handling;
-the owner subsequently reported this mode working perfectly. The 17:30 profile
-makes it the default. Unsupported rigs can still fall back. Leaving the mode destroys owned copies and
-restores the original shadow settings. Visible-body modes can still expose the
-torso when leaning or during unusual animations; they cannot promise an
-unbreakable first-person illusion.
+## Close-ups in story scenes
 
-The previous Custom controls remain available:
-
-- **Follow animated head / neck position** follows the supported rig instead of
-  a fixed height. It can introduce animation bobbing.
-- **Refresh first-person position before drawing (Custom)** samples that
-  existing position later in the frame. The other presets do this automatically.
-- **Keep first person horizon level** removes visual pitch. Use the dedicated
-  **Use right-stick pitch** button if you want the game's vertical camera motion.
-- **Try headset aim** uses UEVR's existing head-aim/control-rotation route. Check
-  actual grapple activation as well as the glow/sound of the target.
-
-If the camera drops inside the body after a swap, return to game camera and
-back, or swap away/back as the user found helpful. Record the character and
-movement state if it repeats; do not save a large permanent height offset to
-compensate for a transient rig problem.
+The game films conversations with a zoom lens. A headset cannot zoom, so people
+look small and far away. **Close-up match** on the **Camera** page moves you nearer
+instead: 100 gives people the size they have in the flat game, 0 leaves you where
+the camera is. **Hide characters at your eyes** hides someone who stands right in
+front of your face but is not in the flat shot. With **Story camera nudge** on, as
+supplied, **L3 + Y** and **L3 + X** move you nearer and farther during a scene.
+These work in full VR with the game camera.
 
 ## Controls cards
 
-Hold L3, or LT + RT, for half a second and a card rises under your view; let go
-and it sinks away. The L3 card starts pinned, low in front of you; L3 + Menu
-hides or pins it. On the WuWa VR menu's Interface page, **Card place** (below your
-view, or above it), **Card height** (degrees from your line of sight), **Card
-distance** and **Card size** place it out of the HUD's way. If you cannot see it, close the WuWa VR menu, recenter with L3 + A
-and look in the headset: the desktop spectator view does not show it. The amber mouse-mode and red hidden-UI notices are separate and appear
-whether or not a card is open.
+Hold **L3**, or **LT + RT**, for half a second and a card rises under your view; let
+go and it sinks away. The L3 card starts pinned, low in front of you; **L3 + Menu**
+hides or pins it. On the **HUD** page, under **More settings**, **Card place**,
+**Card height**, **Card distance** and **Card size** move it out of the HUD's way.
+Cards show in the headset only, not in the desktop window. If you cannot see one,
+close the menu and recenter with L3 + A.
 
 ## The window
 
-Open **WindowMode → 6DOF Window**, enable it, then use **Recenter Window In Front
-Of Me**. Width, height, distance, edge feather, corners and curvature are live.
-In **HUD placement**, attach the HUD to the window. **Fill whole frame** with
-coverage **1.0** now fills both dimensions. This stretches the UI if the portal
-and HUD have different proportions. **Preserve proportions** touches one axis;
-**Safe fit** also leaves a margin for rounded and feathered edges. The HUD is a
-flat rectangle: use zero curvature and square corners for exact edge alignment.
-It is a stereo window into the running scene, not a paused reconstruction.
-Passthrough/chroma-key support depends on the streaming/runtime setup and has
-not been established for every Quest connection method here.
+**F7**, or **L3** and then **LT**, shows the game through a window in front of you. In
+the classic menu, **WindowMode → 6DOF Window** has its width, height, distance, soft
+edges, corners and curve, and **Recenter Window In Front Of Me**. Its **HUD placement
+and visibility** section attaches the HUD to the window: filling the whole frame
+stretches the HUD to all four edges, preserving its proportions keeps it from being
+stretched, and the safe fit also leaves a margin, for a window with soft or round
+edges.
 
-## Record a problem or a showcase clip
+## Record a video
 
-The **17:30 Camera, HUD and privacy** candidate adds **WuWa Controls → Streamer
-privacy: cover player IDs**. This optional switch draws opaque black rectangles
-over the usual bottom-right UID and the ESC profile-ID row in the extracted UI,
-before the VR/portal and mod spectator copies. It starts off. The ESC rectangle
-stays on outside menus too, since cursor detection alone misses controller menus;
-you can disable that rectangle separately and adjust both rectangles' edges.
-Control-profile resets preserve this privacy setting.
+Start and stop on the **Record** page, or in the launcher under **Troubleshooting →
+More options → Developer tools**. Recording needs SteamVR or the bundled simulator.
+It runs, in parts of five minutes, until you stop it or the game closes.
 
-Inspect a short gameplay and ESC-menu recording before sharing it. The masks
-have GPU pixel checks, but their live placement still needs verification and
-other layouts may put an ID elsewhere. They do not redact names, chat, log files,
-the launcher or pre-injection screens, and cannot edit recordings already saved.
-Both playtest and content-creation recordings use the same masked VR image when
-the switch is enabled.
+- **Hide player IDs** is on: the game doesn't draw your UID in the corner, the ESC
+  menu, your profile, the friends list, the shop or photo mode. That also counts for
+  OBS and other programs. Names, chat and photos you took earlier are not hidden, so
+  watch the video before you share it.
+- **Video style**: both eyes side by side, one eye's whole view, or a steadied 16:9
+  video to show to others.
+- **Picture size** and **Frame rate**, under **More settings**. Recording costs
+  performance; 1024 px and 30 fps are a good start.
+- **Microphone** adds your voice.
 
-In the launcher, open **Troubleshooting → More options → Developer tools**, then
-**Record gameplay**, and press **Start recording** while WuWa is already running
-through SteamVR (or start it from the WuWa VR menu's **Record** page). Return
-focus to WuWa, then play normally. Stop when finished, or it stops after five
-minutes. This captures SteamVR's two eye views, not the desktop; it can also
-record the game's sound and a microphone. Recording can reduce performance. The first real clips captured about
-11 new images per second despite a 30 fps file target. The new GPU resize path
-passed synthetic color/encoding checks but needs a live performance comparison.
-Choose 30/45/60 fps and 720/1024/1280 pixels per eye; start with 30 / 1024.
-
-**Open recordings** opens the saved folder. `clean-sbs.mp4` is the unannotated
-stereo video. `replay.html` shows controller presses and camera state separately;
-it can save clean left-eye, right-eye or stereo PNG stills. If the browser blocks
-local still export, expand the file-picker help and select that folder's MP4.
-
-On the 17:30 candidate, playtest sidecars can also contain bounded per-eye
-`render_stage0` observations for the NPC-label investigation. They record CPU
-viewport/depth setup immediately before dispatch, not completed GPU pixels.
-They do not change render parameters and remain separate from the video and
-camera replay. Content-creation recordings do not enable this diagnostic trace.
-Matching is approximate, and stale input is marked unavailable. The new backend
-records raw and delivered input, post-animation/game/control camera information,
-HMD position/orientation and recent per-eye rendered poses. Choose **Playtest
-with camera and Xbox data** for these sidecars. **Content creation: clean video
-only** also supports older backends without motion recording.
-
-For showcase footage, unpin the controls card (L3 + Menu) and close the WuWa VR
-menu first; the recorder
-does not remove game HUD, menus or account identifiers. Keep the original clip
-and diagnostic sidecars for debugging, and review any footage before publishing.
-Simulator video capture and automatic upload are not included.
+For a clean video, close the menu and hide the controls card first (**L3 + Menu**).
+Videos stay on your PC; nothing is uploaded.

@@ -14,12 +14,19 @@
 #include "utility/WuWaLguiProbe.hpp"
 #include "utility/WuWaInputActivity.hpp"
 #include "utility/WuWaPad3D.hpp"
+#include "utility/WuWaPadFocus.hpp"
 #include "utility/WuWaStatusText.hpp"
+#include "utility/WuWaSettingsFile.hpp"
 #include "WuWaVrMenuHost.hpp"
+#include "../UObjectHook.hpp"
 #include "Mods.hpp"
+#include <sdk/FProperty.hpp>
+#include <sdk/UClass.hpp>
+#include <sdk/UObject.hpp>
 #include <nlohmann/json.hpp>
 #include <glm/gtx/transform.hpp>
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -132,7 +139,7 @@ constexpr const char* sheet[][2] = {
     {N_("L3 + View  First person on / off"), N_("Freecam: LB descends; double RT = turbo")},
     {N_("L3 + Menu  Keep the controls card open"), N_("L3 + D-pad Down: animation follow on / off (first person)")},
     {N_("Hold L3: controls card"), N_("Hold LT + RT: views card")},
-    {N_("Hold RB: full speed if Polar walk is on"), N_("LB + R3: V once; hold 0.8 s for Tab wheel")},
+    {N_("Hold RB: full speed if Walk by default is on"), N_("LB + R3: V once; hold 0.8 s for Tab wheel")},
     {N_("L3 + LB    Toggle HUD / mouse adjustment"), N_("Release all controls after entering/leaving")},
     {N_("WHILE ADJUSTMENT IS ON"), N_("HUD POSITION")},
     {N_("Left stick Cursor    A Click    B Back"), N_("LT/RT      HUD nearer / farther")},
@@ -424,19 +431,29 @@ std::string WuWaControlsComponent::StoryValue::get() const {
 }
 
 WuWaControlsComponent::WuWaControlsComponent() {
-    m_options = {*m_language, *m_enabled, *m_keep_camera, *m_keep_mouse, *m_sync_eye_lod, *m_refill_far_lighting, *m_ambient_occlusion, *m_ambient_occlusion_default, *m_terrain_detail, *m_hide_cutscene_bars, m_suppress_npc_rim, *m_recenter_position, *m_camera, *m_mesh, *m_mouse, *m_auto_mouse, *m_warn_hidden_ui, m_adjust, *m_walk, *m_fixed_distance,
+    m_options = {*m_language, *m_enabled, *m_keep_camera, *m_keep_mouse, *m_sync_eye_lod, *m_flat_detail_distance, *m_steady_objects, *m_refill_far_lighting, *m_ambient_occlusion, *m_ambient_occlusion_default, *m_terrain_detail, *m_hide_cutscene_bars, m_suppress_npc_rim, *m_recenter_position, *m_camera, *m_mesh, *m_mouse, *m_auto_mouse, *m_warn_hidden_ui, m_adjust, *m_walk, *m_fixed_distance,
         *m_fixed_height, *m_free_speed, *m_free_turn, *m_free_style, *m_drone_response, *m_plane_speed,
         *m_flight_roll, *m_acro_throttle, *m_acro_rate, *m_acro_yaw_rate, *m_acro_expo,
         *m_acro_thrust, *m_acro_drag, *m_acro_tilt, *m_acro_invert_pitch,
         *m_free_collision, *m_collision_complex, *m_collision_radius, *m_fp_forward, *m_fp_right, *m_fp_up,
-        *m_fp_animation, *m_fp_motion, *m_fp_look, *m_fp_smooth, *m_fp_blend_time, *m_fp_late, *m_fp_horizon, *m_cards, *m_pin_card, *m_card_width,
+        *m_fp_animation, *m_fp_motion, *m_fp_motion_before, *m_fp_look, *m_fp_smooth, *m_fp_blend_time, *m_fp_late, *m_fp_horizon, *m_cards, *m_pin_card, *m_card_width,
         *m_card_below, *m_card_place, *m_card_distance, *m_kb_vr_key, *m_kb_flight, *m_free_mouse, *m_kb_tips_shown, m_keyboard_value, *m_view_hints, *m_view_hints_shown, *m_near_hint_shown, *m_run_auto, *m_tips_shown, *m_setup_version, m_card, m_first_person_camera, m_focus, m_clock, m_recording, m_native_menu, m_hud_aspect_request, m_hud_aspect_status, *m_lens_match, *m_lens_nearest, *m_stereo_dof, *m_stereo_dof_source, *m_stereo_dof_strength, *m_stereo_dof_strength_vr, *m_lens_follow, *m_show_step_card, *m_stereo_effects, *m_lens_subject, m_lens_status, *m_story_nudge, *m_story_nudge_keep, *m_story_hint, *m_story_hint_shown, m_story_keys, m_story_scene_value, m_story_nudge_now, *m_closeup_near_clip, m_near_clip_now, *m_hide_near, *m_near_hint, m_near_seen,
         m_playstation_state, m_playstation_status,
         m_cinema_producer, m_cinema_sample, m_cinema_status, m_effective_mono, m_toggle_mono, m_toggle_screen, m_effective_screen, m_scene_detect, m_character_detect, m_camera_detect,
         *m_pitch_scenes, *m_diorama_skills, m_level_request, m_level_status,
         *m_video_fps, *m_video_width, *m_video_telemetry, *m_video_scene, *m_video_sound, *m_video_microphone, *m_video_mic_volume, *m_video_sound_files, *m_video_style, *m_showcase_pitch, *m_video_slow_stop, *m_video_slow_fps, *m_video_slow_seconds, *m_steady_desktop, *m_steady_desktop_seconds, *m_desktop_hud,
-        *m_privacy, m_uid_hidden, m_profile_id_hidden, m_menu_shown, *m_privacy_profile, *m_privacy_profile_scope, *m_uid_left, *m_uid_top, *m_uid_right, *m_uid_bottom,
-        *m_id_left, *m_id_top, *m_id_right, *m_id_bottom, *m_id169_left, *m_id169_top, *m_id169_right, *m_id169_bottom};
+        *m_privacy, *m_privacy_profile, m_id_texts, m_id_text_class, m_id_hidden};
+    const auto make_places = [this](auto& places, const auto& shortcuts, const std::vector<std::string>& names) {
+        for (size_t i = 0; i < places.size(); ++i) {
+            places[i] = ModCombo::create(shortcuts[i].key, names, shortcuts[i].standard);
+            m_options.push_back(*places[i]);
+        }
+    };
+    std::vector<std::string> letters;
+    for (const char c : wuwa_shortcut_keys::keys) letters.emplace_back(1, c);
+    make_places(m_pad_places, wuwa_shortcut_keys::pad, {wuwa_shortcut_keys::buttons.begin(), wuwa_shortcut_keys::buttons.end()});
+    make_places(m_key_places, wuwa_shortcut_keys::keyboard, letters);
+    m_options.push_back(m_pad_map);
 }
 
 WuWaControlsComponent::~WuWaControlsComponent() {
@@ -449,8 +466,7 @@ WuWaControlsComponent::~WuWaControlsComponent() {
 void WuWaControlsComponent::on_config_load(const utility::Config& cfg, bool set_defaults) {
     reset_auto_cinema();
     ModComponent::on_config_load(cfg,set_defaults);
-    // Before test 3d privacy was a single toggle; someone who had it on keeps
-    // the boxes on always rather than only while the launcher records.
+    // Before test 3d privacy was a single toggle; someone who had it on keeps it on.
     if (!set_defaults && !cfg.get("WuWaPrivacy_Mode") && cfg.get<bool>("WuWaPrivacy_Enabled").value_or(false))
         m_privacy->value()=2;
     // 1.2.2 turns ambient occlusion on by default. A config saved before then
@@ -478,11 +494,27 @@ void WuWaControlsComponent::on_config_load(const utility::Config& cfg, bool set_
     }
     m_recovery.remember_launch(launch);
     try {
-        utility::Config supplied;
-        if (supplied.load(Framework::get_persistent_dir("wuwa-profile-defaults.txt").string()) &&
-            supplied.get("WuWaProfileDefaultsVersion")==std::optional<std::string>{"1"})
-            m_recovery.supplied(supplied.get_key_values());
+        const auto supplied = wuwa_settings_file::open<utility::Config>(Framework::get_persistent_dir("wuwa-profile-defaults.txt"),
+            wuwa_settings_file::Backup::ignore);
+        if (supplied.get("WuWaProfileDefaultsVersion")==std::optional<std::string>{"1"})
+        {
+            const auto values = supplied.get_key_values();
+            m_recovery.supplied(values);
+            m_shipped = wuwa_shipped::Values{values.begin(), values.end()};
+        }
     } catch (const std::exception& e) { spdlog::warn("[WuWaControls] Profile reset unavailable: {}",e.what()); }
+}
+
+void WuWaControlsComponent::on_config_save(utility::Config& cfg) {
+    ModComponent::on_config_save(cfg);
+    // While a test plan holds the camera, the player's own one is saved, never the freecam (WuWaAutoSave.hpp).
+    const std::string key{m_camera->get_config_name()};
+    if (const auto own = wuwa_auto_save::temporary().own(key, m_camera->get())) {
+        if (*own == "2") wuwa_auto_save::temporary().change_own(key, std::to_string(m_camera_before_free));
+        return;
+    }
+    if (m_camera->value() != 2) m_camera_before_free = m_camera->value();
+    else cfg.set<int32_t>(m_camera->get_config_name(), m_camera_before_free);
 }
 
 wuwa_controls::Settings WuWaControlsComponent::control_settings() const {
@@ -593,6 +625,17 @@ bool WuWaControlsComponent::game_focused() {
         GetForegroundWindow() == g_framework->get_window() && !g_framework->is_drawing_ui();
 }
 
+bool WuWaControlsComponent::pad_focused() {
+    if (!wuwa_test::is_wuwa()) return false;
+    const auto window = g_framework->get_window();
+    const auto vr = VR::get();
+    const auto runtime = vr->get_runtime();
+    const bool headset = vr->is_hmd_active() && runtime != nullptr &&
+        (!runtime->is_openxr() || vr->get_openxr_runtime()->session_state == XR_SESSION_STATE_FOCUSED);
+    return wuwa_pad_focus::allowed({window != nullptr, GetForegroundWindow() == window,
+        window != nullptr && IsIconic(window) != FALSE, g_framework->is_drawing_ui(), headset});
+}
+
 void WuWaControlsComponent::on_draw_shortcuts() {
     wuwa_ui::draw(*m_enabled,"Enable WuWa controller shortcuts");
     wuwa_ui::draw(*m_mouse,"Enable controller mouse shortcuts");
@@ -627,7 +670,8 @@ void WuWaControlsComponent::on_draw_shortcuts() {
         ImGui::EndTable();
     }
     if (wuwa_ui::TreeNode("How to use view toggles")) {
-        wuwa_ui::TextWrapped("Hold L3, then fully squeeze LT for the portal or RT for diorama. Keep the other trigger released; release all controls before repeating. Close UEVR and game menus and leave HUD/mouse adjustment first. Physical gamepad passthrough bypasses these shortcuts.");
+        if (const auto now = wuwa_shortcut_keys::in_use(); wuwa_shortcut_keys::button_now(now, 4) == 4 && wuwa_shortcut_keys::button_now(now, 5) == 5)
+            wuwa_ui::TextWrapped("Hold L3, then fully squeeze LT for the portal or RT for diorama. Keep the other trigger released; release all controls before repeating. Close UEVR and game menus and leave HUD/mouse adjustment first. Physical gamepad passthrough bypasses these shortcuts.");
         wuwa_ui::TextWrapped("Fully hold both triggers first. R3: click to switch between full VR and the stereo screen, hold 0.8 seconds for mono theatre (hold again to go back); with the triggers still held you can click or hold R3 again. L3: click to turn blur on or off, hold 0.8 seconds for the stereo screen; release all controls before repeating an L3 shortcut. Available during dialogue; close UEVR and leave HUD/mouse adjustment first.");
         wuwa_ui::TextWrapped("Mono preserves your saved stereo-screen choice; screen off exits both screen modes. Neither changes portal or normal world scale. Manual toggles take priority over automatic cinema for the current scene.");
         wuwa_ui::TextWrapped("Diorama uses a temporary miniature scale (Diorama scale on the WuWa VR menu's Camera page, 10x by default) with Native Stereo, with the portal on or off. Turning it off returns to your normal saved scale, including deliberate scale edits. It starts off each launch, settings reload and runtime reinitialization. Head movement is magnified; L3 + A recenters.");
@@ -640,6 +684,7 @@ void WuWaControlsComponent::on_draw_shortcuts() {
         wuwa_ui::draw(*m_kb_flight,"Keys fly the freecam");
         wuwa_ui::draw(*m_free_mouse,"Freecam mouse look speed");
         if (ImGui::BeginTable("Keyboard shortcuts", 2, ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
+            const auto shortcuts = wuwa_shortcut_keys::in_use();
             wuwa_ui::TableSetupColumn("VR key +", ImGuiTableColumnFlags_WidthFixed, 140.0f);
             wuwa_ui::TableSetupColumn("Action");
             for (const auto& row : std::array<std::array<const char*,2>,18>{{
@@ -651,10 +696,11 @@ void WuWaControlsComponent::on_draw_shortcuts() {
                 {{N_("Wheel"), N_("Fixed camera closer / farther")}}, {{"M", N_("HUD / mouse mode")}},
                 {{"K", N_("Keep this card open")}}, {{N_("Insert"), N_("WuWa VR menu")}},
             }}) {
-                // Letters and digits as printed; the named keys translated.
+                // Letters and digits as printed, the one the shortcut has now; the named keys translated.
                 const std::string_view keys{row[0]};
+                const char now[]{keys.size() == 1 ? wuwa_shortcut_keys::key_now(shortcuts, keys[0]) : '\0', '\0'};
                 ImGui::TableNextRow(); ImGui::TableNextColumn();
-                if (keys == "Wheel" || keys == "Insert") wuwa_ui::TextUnformatted(row[0]); else ImGui::TextUnformatted(row[0]);
+                if (keys == "Wheel" || keys == "Insert") wuwa_ui::TextUnformatted(row[0]); else ImGui::TextUnformatted(keys.size() == 1 ? now : row[0]);
                 ImGui::TableNextColumn(); wuwa_ui::TextWrapped("%s", row[1]);
             }
             ImGui::EndTable();
@@ -882,24 +928,9 @@ void WuWaControlsComponent::on_draw_recording() {
     wuwa_ui::TextWrapped("With Reality Runner open, 10 seconds of walking starts a run and 5 minutes without walking ends it. The WuWa VR menu has the same switch on its Controls page.");
     wuwa_ui::TextWrapped("Your route in the game is saved once a second (UEVR profile > wuwa-runs), so no map screenshots are needed. Each start and end flashes a magenta square in the desktop view, so an OBS video lines up with the route.");
     ImGui::Separator();
-    wuwa_ui::draw(*m_privacy,"Streamer privacy: cover player IDs");
-    if (m_privacy->value()) {
-        if (m_privacy->value()==1) wuwa_ui::TextWrapped("While recording: the boxes appear while the WuWa VR app records and during treadmill runs. Recording with other software (OBS) at other times needs Always.");
-        wuwa_ui::TextWrapped("Your UID and the ESC profile ID row are hidden at the source, so the game doesn't draw them. When that can't be confirmed, black boxes cover them in the extracted game UI, including its VR/portal and spectator copies. Check a short recording before sharing: other layouts, names, chat and diagnostics are not anonymized.");
-        if (wuwa_ui::TreeNode("Privacy box placement")) {
-            wuwa_ui::draw(*m_privacy_profile,"Also cover the ESC profile ID row");
-            wuwa_ui::draw(*m_privacy_profile_scope,"When to show the profile ID box");
-            wuwa_ui::TextWrapped("The top-left box normally follows the ESC/overlay menu render path, including gamepad menus. Other popups using that same path may also show it. The bottom-right UID box stays on. Check your recording; unknown menu layouts are not guaranteed to be covered. Always is a manual fallback.");
-            wuwa_ui::draw(*m_uid_left,"UID left"); wuwa_ui::draw(*m_uid_top,"UID top");
-            wuwa_ui::draw(*m_uid_right,"UID right"); wuwa_ui::draw(*m_uid_bottom,"UID bottom");
-            wuwa_ui::draw(*m_id_left,"Profile ID left"); wuwa_ui::draw(*m_id_top,"Profile ID top");
-            wuwa_ui::draw(*m_id_right,"Profile ID right"); wuwa_ui::draw(*m_id_bottom,"Profile ID bottom");
-            wuwa_ui::TextWrapped("In the 16:9 UI layout the profile ID row sits lower; it has its own box:");
-            wuwa_ui::draw(*m_id169_left,"Profile ID left (16:9)"); wuwa_ui::draw(*m_id169_top,"Profile ID top (16:9)");
-            wuwa_ui::draw(*m_id169_right,"Profile ID right (16:9)"); wuwa_ui::draw(*m_id169_bottom,"Profile ID bottom (16:9)");
-            ImGui::TreePop();
-        }
-    }
+    bool hide_ids=m_privacy->value()>0;
+    if (ImGui::Checkbox(wuwa_l10n::label("Hide player IDs").c_str(),&hide_ids)) m_privacy->value()=hide_ids?1:0;
+    if (hide_ids) wuwa_ui::draw(*m_privacy_profile,"Hide player IDs in menus too");
 }
 
 void WuWaControlsComponent::on_draw_ui() {
@@ -1020,7 +1051,7 @@ void WuWaControlsComponent::on_draw_first_person() {
                 wuwa_ui::draw(*m_fp_horizon,"Keep first person horizon level (Custom)");
                 wuwa_ui::draw(*m_fp_late,"Refresh position before drawing (Custom)");
                 ImGui::EndDisabled();
-                wuwa_ui::TextWrapped("Horizon level removes the game's camera pitch from the VR view. Turn it off for right-stick up/down look, and disable UEVR's Decoupled Pitch below. Head aiming is an alternative; grapple selection still needs game testing.");
+                wuwa_ui::TextWrapped("Horizon level removes the game's camera pitch from the VR view. Turn it off for right-stick up/down look, and switch off Decouple game camera pitch below. Head aiming is an alternative; grapple selection still needs game testing.");
                 ImGui::TreePop();
             }
             ImGui::TreePop();
@@ -1051,8 +1082,8 @@ void WuWaControlsComponent::on_draw_first_person() {
         if (wuwa_ui::TreeNode("Character visibility details")) {
             if (m_mesh->value()==4) wuwa_ui::TextWrapped("Default: keeps the body visible and head bones hidden, with a full shadow copy. Original non-casting/hidden equipment stays excluded. Copies are removed on exit, menus, rig changes or script reset. Unsupported rigs report a fallback below.");
             wuwa_ui::TextWrapped("Animation off: stable height relative to the character root. On: follow the head, or reconstruct it from a visible parent bone when the head is hidden. This follows leaning and sprinting but can add bobbing. Missing rig support falls back to the stable anchor; see the status below.");
-            wuwa_ui::TextWrapped("Hide head bones keeps the visible body, but also removes the head from its shadow. Hide body; keep full character shadow requests hidden shadows only from the game's original visible shadow casters; it does not enable unused wings or effect rigs. Shadow support depends on the character/material.");
-            wuwa_ui::TextWrapped("A hidden head bone has no usable animated pose: the neck supplies an approximation. For actual head-bone tracking choose Keep entire character visible or Hide body; keep full character shadow. Separate accessories without a head bone may remain visible in head-only mode. Exit and re-enter first person in a neutral pose to recalibrate. Offsets use game units. L3 + A recenters headset/simulator displacement.");
+            wuwa_ui::TextWrapped("Hide head bones keeps the visible body, but also removes the head from its shadow. Hide body; keep original shadows requests hidden shadows only from the game's original visible shadow casters; it does not enable unused wings or effect rigs. Shadow support depends on the character/material.");
+            wuwa_ui::TextWrapped("A hidden head bone has no usable animated pose: the neck supplies an approximation. For actual head-bone tracking choose Keep entire character visible or Hide body; keep original shadows. Separate accessories without a head bone may remain visible in head-only mode. Exit and re-enter first person in a neutral pose to recalibrate. Offsets use game units. L3 + A recenters headset/simulator displacement.");
             ImGui::TreePop();
         }
     if (wuwa_ui::TreeNode("First-person script status")) {
@@ -1381,8 +1412,8 @@ void WuWaControlsComponent::refresh_recording_live() {
     const auto now=GetTickCount64();
     const bool was_live=m_recording_live.load(std::memory_order_relaxed);
     // No readable, fresh status is not "stopped": the launcher writes it every half second, and in a lag spiral
-    // it falls more than 5 s behind while the recorder keeps capturing. The boxes then went away and a recording
-    // of 25 Oct showed the UID. Keep covering for up to two minutes after the last confirmed recording.
+    // it falls more than 5 s behind while the recorder keeps capturing. So a recording counts as running for up to
+    // two minutes after the last word of it.
     if (!m_video.connected()) {
         if (was_live && now-m_recording_live_seen.load(std::memory_order_relaxed)<120000) return;
         m_recording_live.store(m_video.pending() && was_live,std::memory_order_relaxed);
@@ -1411,7 +1442,7 @@ void WuWaControlsComponent::menu_recording_toggle() {
         m_video.submit(profile,false); return;
     }
     constexpr int rates[]{30,45,60},widths[]{720,1024,1280,1536,2048};
-    // Cover the IDs from the request on, before the launcher reports "starting".
+    // A recording counts from the request on, before the launcher reports "starting".
     if (m_video.submit(profile,true,rates[std::clamp(m_video_fps->value(),0,2)],
                   widths[std::clamp(m_video_width->value(),0,4)],m_video_telemetry->value(),
                   std::clamp(m_video_style->value(),0,3),static_cast<int>(std::lround(m_showcase_pitch->value())),m_video_sound->value(),
@@ -1514,7 +1545,7 @@ void WuWaControlsComponent::draw_passive_overlay() {
             static constexpr const char* names[]{N_("Full VR"),N_("Stereo screen"),N_("Mono theatre")};
             char note[512]{};
             std::snprintf(note,sizeof(note),wuwa_l10n::translate(
-                "Hint %d of %d. It then switches off; View hints on the WuWa VR menu's Interface page turns it back on.").c_str(),
+                "Hint %d of %d. It then switches off; View hints on the WuWa VR menu's HUD page turns it back on.").c_str(),
                 m_view_hint,view_hint_count);
             if (keyboard) {
                 wuwa_sheet::draw_tip(list,size,ImGui::GetFont(),names[view],
@@ -1595,22 +1626,86 @@ std::string WuWaControlsComponent::run_status() const {
     return wuwa_l10n::translate(N_("No run yet. Start one here, or open Reality Runner and walk."));
 }
 
-std::array<wuwa_privacy::Rect, 2> WuWaControlsComponent::privacy_rectangles(int32_t width,int32_t height) const {
-    const int mode=m_privacy->value();
-    if (!wuwa_test::is_wuwa() || mode<=0 || (mode==1 && !recording_live() && !wuwa_run::active())) return {};
-    const bool profile=m_privacy_profile->value() && wuwa_menu::profile_mask(m_privacy_profile_scope->value(),GetTickCount64(),fresh_menu_cursor());
-    // The ESC terminal follows the UI layout: the 16:9 layout puts its ID row lower than the taller one.
-    const bool layout169=VR::get()->is_wuwa_ui_window_size_active();
-    // A text the script keeps hidden at the source needs no box (wuwa_privacy::SourceHide); the boxes stay as the
-    // fallback whenever that isn't confirmed. With no box left, D3D12Component skips the switch hold as well.
-    const auto now=GetTickCount64();
-    const bool uid_box=!wuwa_privacy::uid_text.hidden(now);
-    const bool profile_box=profile && !wuwa_privacy::profile_id_text.hidden(now);
-    return {!uid_box ? wuwa_privacy::Rect{} :
-            wuwa_privacy::pixels(m_uid_left->value(),m_uid_top->value(),m_uid_right->value(),m_uid_bottom->value(),width,height),
-        !profile_box ? wuwa_privacy::Rect{} : layout169 ?
-            wuwa_privacy::pixels(m_id169_left->value(),m_id169_top->value(),m_id169_right->value(),m_id169_bottom->value(),width,height) :
-            wuwa_privacy::pixels(m_id_left->value(),m_id_top->value(),m_id_right->value(),m_id_bottom->value(),width,height)};
+namespace {
+// Reads the game's LGUI texts for wuwa_privacy::Finder: offsets from the game's own reflection, every read guarded.
+class LguiTexts {
+public:
+    struct Chars {
+        std::array<wchar_t, 512> data;
+        size_t size{};
+        operator std::wstring_view() const { return {data.data(), size}; }
+    };
+    // text_class: LGUI.UIText, found by the camera script.
+    bool resolve(uintptr_t text_class) {
+        auto* found = reinterpret_cast<sdk::UClass*>(text_class);
+        if (!found || !UObjectHook::get()->exists(found)) return false;
+        const auto offset = [&](const wchar_t* name, const wchar_t* type) {
+            auto* p = found->find_property(name);
+            return p && p->get_class() && p->get_class()->get_name().to_string() == type ? p->get_offset() : -1;
+        };
+        m_name = offset(L"displayName", L"StrProperty");
+        m_text = offset(L"text", L"StrProperty");
+        m_parent = offset(L"AttachParent", L"ObjectProperty");
+        m_class = m_name > 0 && m_text > 0 && m_parent > 0 ? found : nullptr;
+        return m_class != nullptr;
+    }
+    bool ready() const { return m_class != nullptr; }
+    bool exists(void* object) const { return UObjectHook::get()->exists(static_cast<sdk::UObjectBase*>(object)); }
+    Chars name(void* object) const { return read(object, m_name); }
+    Chars text(void* object) const { return read(object, m_text); }
+    bool in_hud_view(void* object) const {
+        for (int depth = 0; depth < 4; ++depth) {
+            void* parent{};
+            if (!wuwa_lgui_probe::detail::guarded_copy(&parent, static_cast<uint8_t*>(object) + m_parent, sizeof(parent)) || !parent || !exists(parent)) return false;
+            // A parent can be a plain scene component without a name there; then this reads as empty or as something else.
+            if (const auto name = read(parent, m_name); std::wstring_view{name} == L"UiView_UID_Prefab") return true;
+            object = parent;
+        }
+        return false;
+    }
+    std::vector<void*> all() const {
+        const auto set = UObjectHook::get()->get_objects_by_class(m_class);
+        return {set.begin(), set.end()};
+    }
+
+private:
+    static Chars read(void* object, int32_t offset) {
+        struct { const wchar_t* data; int32_t count, room; } string{};
+        Chars chars;
+        if (!wuwa_lgui_probe::detail::guarded_copy(&string, static_cast<uint8_t*>(object) + offset, sizeof(string)) ||
+            !string.data || string.count < 2 || string.count > string.room || string.room > 1 << 20) return chars;
+        const auto size = (std::min)(static_cast<size_t>(string.count - 1), chars.data.size());
+        if (wuwa_lgui_probe::detail::guarded_copy(chars.data.data(), string.data, size * sizeof(wchar_t))) chars.size = size;
+        return chars;
+    }
+    sdk::UClass* m_class{};
+    int32_t m_name{-1}, m_text{-1}, m_parent{-1};
+};
+LguiTexts id_texts;
+wuwa_privacy::Finder<LguiTexts> id_finder;
+}
+
+void WuWaControlsComponent::IdTextClass::set(const std::string& address) {
+    if (!wuwa_test::is_wuwa() || id_texts.ready()) return;
+    const auto text_class = static_cast<uintptr_t>(std::strtoull(address.c_str(), nullptr, 10));
+    const bool found = id_texts.resolve(text_class);
+    if (found) wuwa_privacy::new_texts.watch(reinterpret_cast<const void*>(text_class));
+    spdlog::info("[WuWaUID] the game's text class is {}", found ? "known" : "not the one expected, so the player ID cannot be found");
+}
+
+void WuWaControlsComponent::find_player_ids() {
+    if (!id_texts.ready()) return;
+    if (!id_finder.tick(id_texts, wuwa_privacy::new_texts, GetTickCount64(), m_privacy->value() > 0, m_privacy_profile->value())) return;
+    std::string list;
+    for (const auto& target : id_finder.targets()) {
+        if (!list.empty()) list += ',';
+        list += (target.place == wuwa_privacy::Place::hud ? 'h' : 'm') + std::to_string(reinterpret_cast<uintptr_t>(target.object));
+    }
+    m_id_texts.publish(std::move(list));
+}
+
+bool WuWaControlsComponent::player_id_unconfirmed() const {
+    return m_privacy->value() > 0 && playing_in_headset() && !m_id_hidden.confirmed.recent(GetTickCount64());
 }
 
 uint64_t WuWaControlsComponent::pose_recording_session(std::string* recording_id) noexcept {
@@ -1838,6 +1933,7 @@ void WuWaControlsComponent::on_frame() {
     const auto now = std::chrono::steady_clock::now();
     const float delta = std::clamp(std::chrono::duration<float>(now - m_last_frame).count(), 0.0f, 0.05f);
     m_last_frame = now;
+    settle_shortcuts();
     advance_keyboard(delta);
     MouseState state{};
     bool fresh{}, recenter{}, screenshot{};
@@ -1849,6 +1945,10 @@ void WuWaControlsComponent::on_frame() {
         }
         m_recenter_pending = m_screenshot_pending = false;
     }
+    // Recentring sends no key or click, so like the camera shortcuts it works in the background too.
+    if (recenter && fresh && m_enabled->value() && pad_focused() && !VR::get()->physical_gamepad_passthrough()) {
+        this->recenter(m_recenter_position->value());
+    }
     if (!fresh || !m_enabled->value() || !game_focused() || VR::get()->physical_gamepad_passthrough()) {
         m_input_armed = false;
         release_input(); return;
@@ -1857,7 +1957,6 @@ void WuWaControlsComponent::on_frame() {
         m_input_armed = !state.buttons && !state.utility && std::abs(state.x)<8000 && std::abs(state.y)<8000;
         release_input(); return;
     }
-    if (recenter) this->recenter(m_recenter_position->value());
     if (screenshot) {
         key(VK_LWIN,true); key(VK_SNAPSHOT,true); key(VK_SNAPSHOT,false); key(VK_LWIN,false);
     }
@@ -2143,6 +2242,33 @@ void WuWaControlsComponent::run_keyboard_action(wuwa_keyboard::Action action) {
     case A::screenshot: key(VK_LWIN, true); key(VK_SNAPSHOT, true); key(VK_SNAPSHOT, false); key(VK_LWIN, false); break;
     default: break;
     }
+}
+
+// Settings can change from anywhere: this menu, UEVR's, a reset, a loaded profile. Two shortcuts never keep one button.
+void WuWaControlsComponent::settle_shortcuts() {
+    const auto settle = [](auto& places, auto& swapper) {
+        std::remove_cvref_t<decltype(swapper.now())> values{};
+        for (size_t i = 0; i < places.size(); ++i) values[i] = places[i]->value();
+        const bool moved = swapper.settle(values, wuwa_shortcut_keys::choices());
+        for (size_t i = 0; i < places.size(); ++i) if (places[i]->value() != values[i]) places[i]->value() = values[i];
+        return moved;
+    };
+    const bool pad = settle(m_pad_places, m_pad_swapper), keys = settle(m_key_places, m_key_swapper);
+    if (!pad && !keys) return;
+    const wuwa_shortcut_keys::InUse now{m_pad_swapper.now(), m_key_swapper.now()};
+    wuwa_shortcut_keys::use(now);
+    std::array<uint8_t, wuwa_keyboard::action_count> codes{};
+    std::string names;
+    for (size_t i = 0; i < now.on_keyboard.size(); ++i) {
+        codes[i + 1] = static_cast<uint8_t>(wuwa_shortcut_keys::keys[now.on_keyboard[i]]);
+        names += static_cast<char>(codes[i + 1]);
+    }
+    if (keys) {
+        std::scoped_lock lock{m_kb_mutex};
+        m_kb.set_keys(codes);
+    }
+    if (wuwa_shortcut_keys::moved() || wuwa_shortcut_keys::revision() > 1)
+        spdlog::info("[WuWa] Shortcuts: controller {}, keyboard {}", wuwa_shortcut_keys::for_script(now).empty() ? "as shipped" : wuwa_shortcut_keys::for_script(now), names);
 }
 
 void WuWaControlsComponent::advance_keyboard(float delta) {

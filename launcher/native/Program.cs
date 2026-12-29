@@ -75,7 +75,7 @@ namespace WuWaVR.Manager
                     }
                     var app = new Application();
                     if (preview) File.AppendAllText(args[1] + ".render.log", "Application created\n");
-                    bool firstRun = !preview && !File.Exists(Path.Combine(root, "manager.json"));
+                    bool firstRun = !preview && !File.Exists(Path.Combine(root, "manager.json")) && !File.Exists(Path.Combine(root, "manager.json.bak"));
                     var packages = new PackageStore(root);
                     if (firstRun)
                     {

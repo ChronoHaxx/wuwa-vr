@@ -27,12 +27,16 @@ works at once; whatever you used last shows the focus.
 | Mouse and keyboard | Point, scroll; arrow keys | Click; Enter or Space | Esc | Click a tab; Tab / Shift+Tab |
 
 Left / right changes a choice or slider. **Home** has the everyday switches as tiles (view, game UI,
-diorama, recenter, VR controllers); then **View** (the view, blur and story screens), **Camera**,
-**Comfort**, **Controls**, **Interface** (HUD, cards, hints, the **Language** of the menu, cards and notices),
-**Graphics** (including render resolution) and **Record**. Each page shows its everyday settings;
-**More settings** at the bottom opens the rest. Pointing at a setting that has a shortcut plays it on a 3D
-controller beside the help text. They change the same settings as UEVR's own menu:
-**All settings (classic UEVR menu)** on the Interface page opens UEVR's full window,
+diorama, recenter, VR controllers). **Help** asks what bothers you (feeling sick, a slow or blurry picture,
+story scenes, the HUD, eyes that don't match, where you sit) and shows the few settings that help; **What I changed**
+there lists every setting that differs from its default, to put one or all of them back. Then come **Views** (the view,
+render resolution, blur, story screens and the picture fixes), **Camera** (also smoother turns and the level horizon),
+**HUD** (HUD, cards, hints, the **Language** of the menu, cards and notices), **Controls** and **Record**. Each page
+shows its everyday settings; **More settings** at the bottom opens the rest. A setting you can see the effect of shows
+it in small moving pictures, one for each option; **Full text** (View on a gamepad, I on the keyboard, or a click)
+changes to the whole explanation. A setting that has a shortcut plays it on a 3D controller there.
+They change the same settings as UEVR's own menu:
+**All settings (classic UEVR menu)** on the HUD page opens UEVR's full window,
 and turning off **Use this menu when opening UEVR** makes L3 + R3 open UEVR's
 window again. UEVR's window always has **Back to the WuWa VR menu** at the top,
 which also turns this menu back on.
@@ -47,12 +51,12 @@ last moved, so keyboard-and-mouse players can see what they point at. A pinned
 controls card (or a test's step card) sinks while you use the mouse and comes
 back when the cursor hides; a card you hold up keeps its place.
 
-**Move the menu:** press **Y** (gamepad) or choose **Move menu** on the Menu
-page. Gamepad: left stick moves it, right stick changes the distance, A puts it
+**Move the menu:** press **Y** (gamepad) or choose **Move menu** on the
+HUD page (**More settings**). Gamepad: left stick moves it, right stick changes the distance, A puts it
 down. VR controller: point where you want it and pull the trigger to put it
-down; set the distance with **Menu distance** on the Menu page (the thumbstick
-does not change it yet). The Menu page also has fixed
-places (Front, Low, Left, Right) and the menu size. On the stereo screen and in
+down; set the distance with **Menu distance** (HUD page, **More settings**; the
+thumbstick does not change it yet). Fixed places (Front, Low, Left, Right) and the
+menu size are there too. On the stereo screen and in
 mono theatre the menu stays in front of the picture.
 
 A VR controller that is put down or switched off stops driving the menu after
@@ -71,19 +75,19 @@ face-button shapes) or VR controllers (triggers, grips, sticks). A quick click o
 - The L3 card starts **pinned**: it stays open low in front of you, below the
   HUD, and moves in front of you again when you turn well away. **L3 + Menu**
   hides it, and pressing it again pins it back.
-- The WuWa VR menu's **Interface** page has **Controls cards** (on / off), **Keep the
+- The WuWa VR menu's **HUD** page has **Controls cards** (on / off), **Keep the
   controls card open**, **Card size**, **Card place** (below your view, or
   above it; 1.2.6), **Card height** (degrees from your line of sight; more is
   farther out) and **Card distance**.
 - **Y / X** move the camera up and down in first person and the fixed camera;
   **Y + X together** put that camera's height back to its default (first
-  person 0, fixed camera 30). In the game camera they do nothing (the card greys
+  person 9 cm above the eyes, fixed camera 30 cm). In the game camera they do nothing (the card greys
   that row out and says where they work), and with L3 held they never reach the
   game. The heights are also on the Camera page (Height), where X resets them.
 - On the first three launches, a one-line tip below your view says how to find
   the cards. After a view switch, a line shows for 3 seconds with how to go on
   or come back. It shows for the first 5 switches and then turns itself off;
-  **View hints** on the Interface page turns it back on.
+  **View hints** on the HUD page turns it back on.
 - With VR controllers in use, the card names their buttons (L trigger, R grip
   and so on).
 - Close the WuWa VR menu to see the card. It is drawn in the headset only, not
@@ -138,7 +142,7 @@ Cards, tips and notices name keys instead of buttons while the keyboard and
 mouse were used last: the pinned card is the keyboard card then, and the hidden
 UI and HUD / mouse mode notices say **VR key + H** and **VR key + M**.
 **Show game UI** and **HUD / mouse mode** are also rows on the WuWa VR menu
-(Home and Interface pages).
+(Home and HUD pages).
 
 ## PlayStation controllers (experimental)
 
@@ -168,10 +172,10 @@ The game may react to the same buttons. Prefer the working XInput route when
 you need the mod to consume a chord. The direct reader pauses with physical
 gamepad passthrough or an explicit XInput slot filter. No touchpad/PS-button
 shortcut, rumble, adaptive-trigger or light controls are added. A third-party
-pad or unusual report format is not implied to work.
+pad or unusual report format may not work.
 Direct input can open/close the WuWa VR menu with L3 + R3, but cannot move
-around in it; use keyboard/mouse, mapped XInput or the VR controllers. Physical PS4/PS5 acceptance
-is pending; simulated reports do not establish USB/Bluetooth device acceptance.
+around in it; use keyboard/mouse, mapped XInput or the VR controllers. Direct input has only
+been tried with simulated controllers, not with a real one.
 
 ## Everyday
 
@@ -197,13 +201,13 @@ is pending; simulated reports do not establish USB/Bluetooth device acceptance.
 | L3 + D-pad Down | In first person: toggle full animation follow / previous motion choice |
 | L3 + LB, then release | Toggle HUD/mouse adjustment; controller mouse shortcuts must be enabled |
 | LB + R3 | Original utility assist: V; hold 0.8 seconds for the Tab wheel |
-| Hold RB | Full speed when optional Polar walk is enabled |
+| Hold RB | Full speed when Walk by default is on |
 
 The two screen shortcuts are manual. Release all controls between toggles, with
 UEVR and HUD/mouse adjustment closed. Automatic cinema is **on by default**
 from 1.2.3: story videos it detects use mono theatre and story pictures the
 stereo screen, then your view comes back; story scenes keep your current view
-unless you choose otherwise on the View page.
+unless you choose otherwise on the Views page.
 
 If returning from a screen view squashes the HUD, try **WuWa Controls → Reset
 HUD aspect** and read its status. It can remain unavailable. Opening and closing
@@ -219,8 +223,7 @@ aim and the game's targeting agree.
 Quest controllers can act as an Xbox pad through OpenXR. This is a
 sightseeing layout, not a tested combat layout. They start **off** each launch,
 so only your Xbox pad (or treadmill) works until you turn them on. First person
-is a separate choice under **View modes**; this does not change camera or aim
-settings.
+is a separate choice; this does not change camera or aim settings.
 
 **Turn on or off:** hold the **left Menu** button for 1 second (a buzz
 confirms: long for on, short for off), or tick **VR → WuWa Controls → VR
@@ -279,7 +282,7 @@ passthrough** or a conflicting **XInput controller slot** filter blocks VR
 input. This mode does not change drivers, HidHide, RealityRunner, runtime or
 device settings.
 
-**Headset and RealityRunner acceptance is pending.** Turning VR controllers off
+Turning VR controllers off
 restores your existing `ControllersAllowed` behavior. If that setting was
 already on, the legacy VR controller mapping resumes.
 
@@ -307,7 +310,7 @@ mouse-in-menus option is separate and starts off.
 
 The **HUD / MOUSE MODE** notice shows the current mode, and the controls card
 marks it **On**. Use **L3 + LB**, the VR key + M, **HUD / mouse mode** on the
-WuWa VR menu's Interface page, or **WuWa Controls → Exit mouse mode now** in UEVR's
+WuWa VR menu's HUD page, or **WuWa Controls → Exit mouse mode now** in UEVR's
 classic window to exit; that last button also disables legacy automatic
 mouse-in-menus. Release all controls before resuming play.
 
@@ -378,15 +381,14 @@ time, walking time and distance at the end) and flashes a magenta square in
 the desktop view, so an OBS video lines up with the route. No map
 screenshots are needed.
 
-- **Start or end by hand:** **Treadmill run** on the WuWa VR menu's Quick,
-  Controllers or Record page, or **Start run** in the classic menu (WuWa
+- **Start or end by hand:** **Treadmill run** on the WuWa VR menu's Controls page, or **Start run** in the classic menu (WuWa
   Controls → Recording and privacy).
 - **Automatic** (`WuWaRun_Auto`, default on): while **RealityRunner.exe** is
   open, 10 seconds of walking (left stick on any real pad) starts a run, and
   5 minutes without walking ends a run that started this way; its time stops
   at the last step. Runs started by hand end by hand.
-- **Player IDs:** with **Hide player IDs** on While recording, the boxes also
-  show during runs, so an OBS recording of a run is covered.
+- **Player IDs:** **Hide player IDs** (on by default) works during runs too, so an
+  OBS recording of a run does not show your UID.
 
 ## Optional temporary menu layout
 
@@ -430,8 +432,7 @@ overwrites that value; intentional normal-scale slider or preset edits remain
 when you turn it off. It starts off each launch, configuration reload and runtime
 reinitialization. Head translations also scale up; use existing **Recenter
 (L3 + A)** if displaced. Your normal camera offsets, portal dimensions, HUD and
-renderer settings are unchanged. Physical stereo, comfort and return-to-normal acceptance
-remain pending.
+renderer settings are unchanged.
 
 ## Optional optical hand demo
 

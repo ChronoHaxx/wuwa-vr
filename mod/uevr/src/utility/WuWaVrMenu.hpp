@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "WuWaShortcutBeats.hpp"
+#include "WuWaTextLines.hpp"
 
 struct ImDrawList;
 struct ImFont;
@@ -38,11 +39,13 @@ struct Item {
     std::function<float()> get_float;
     std::function<void(float)> set_float;
     float min{0.0f}, max{1.0f}, step{0.1f};
+    float shown{1.0f}; // Slider: the value times this is what the row shows (centimetres kept, metres shown)
     const char* format{"%.2f"};
     std::function<void()> run;
     std::function<std::string()> value_text; // live text for Action and Text rows
     bool wrap{};     // Text: a paragraph, as tall as it needs
     bool emphasis{}; // Text: a heading in gold
+    bool section{};  // Text: a small heading with a line, above the rows that belong together
     // Settings: the default as shown (English or a number), whether the value is the
     // default, and a reset (X / Delete). Rows without them show no default line.
     std::function<std::string()> default_text;
@@ -59,6 +62,14 @@ struct Item {
     // used last; label names each when there are several (English; translated when drawn).
     struct Keys { std::string label; wuwa_pad3d::Shortcut shortcut; };
     std::vector<Keys> shortcuts;
+    // 4.0.1 (owner, 28 Dec 2026): moving pictures of the options in place of the long help (WuWaMenuPictures.hpp), under one
+    // short line: brief, or the first sentence of help.
+    std::string picture;
+    std::string brief;
+    std::string key;         // the setting's config key, for a row that is one setting
+    std::function<std::function<void()>()> keep; // gives back what it has now, for a row that is several
+    std::function<void(char)> by_key; // Choice: takes a letter or digit pressed while the row has focus (a shortcut's key)
+    bool big{};      // Tile: the label is the large text, on two lines, with the value small below it (the Help page)
 };
 
 inline Item make(Kind kind, std::string label, std::string help = {}) {
@@ -73,6 +84,9 @@ struct Page {
     std::string title; // English
     std::vector<Item> items;
     bool tiles{};      // Home: large tiles in a grid of tile_columns; left / right / up / down move between them
+    std::string heading; // Tiles: a question above them (English)
+    std::string note;    // Tiles: one quiet line below them (English)
+    std::string parent;  // A page opened from another one: not in the rail; Back goes to that page
 };
 constexpr int tile_columns = 4;
 
@@ -80,8 +94,9 @@ constexpr int tile_columns = 4;
 // new presses (or key repeats), never as held state.
 struct Moves {
     bool up{}, down{}, left{}, right{}, accept{}, back{}, prev_page{}, next_page{}, reset{};
+    bool full_text{}; // the whole help, or the pictures again
     int scale{1}; // steps per left / right move on a slider; grows while held
-    bool any() const { return up || down || left || right || accept || back || prev_page || next_page || reset; }
+    bool any() const { return up || down || left || right || accept || back || prev_page || next_page || reset || full_text; }
 };
 
 // Turns a held direction into moves: one when pressed, then, after a pause,
@@ -204,10 +219,14 @@ enum class Source { Pointer, Buttons };
 struct State {
     int page{0};
     int focus{-1};
+    int lit{-1}; // the row drawn as chosen in the last frame; with the pointer only the one under it
     float scroll{0.0f};
     Source source{Source::Buttons};
     bool close_requested{};
     int dragging{-1}; // slider row held by the pointer
+    bool full_text{}; // the whole help in place of the pictures, until the menu closes
+    std::string open; // a row asks for the page with this title (go_on)
+    double now{}, accept_from{}; // a second quick press must not act on the row that has just come under it
 };
 
 inline bool shown(const Item& item) {
@@ -294,10 +313,91 @@ inline void set_page(const std::vector<Page>& pages, State& state, int page) {
     state.dragging = -1;
 }
 
+inline int find_page(const std::vector<Page>& pages, const std::string& title) {
+    for (int i = 0; i < static_cast<int>(pages.size()); ++i) if (pages[i].title == title) return i;
+    return -1;
+}
+
+// The page's place in the rail: its own, or that of the page it was opened from.
+inline int rail_page(const std::vector<Page>& pages, int page) {
+    if (page < 0 || page >= static_cast<int>(pages.size()) || pages[page].parent.empty()) return page;
+    const int parent = find_page(pages, pages[page].parent);
+    return parent < 0 ? page : parent;
+}
+
+// The next page of the rail in a direction, round the end.
+inline int next_in_rail(const std::vector<Page>& pages, int page, int direction) {
+    const int count = static_cast<int>(pages.size());
+    int next = rail_page(pages, page);
+    for (int i = 0; i < count; ++i) {
+        next = (next + direction + count) % count;
+        if (pages[next].parent.empty()) return next;
+    }
+    return page;
+}
+
+// From an opened page to the one it came from, on the tile that opened it. False: this page has none.
+inline bool go_back(const std::vector<Page>& pages, State& state) {
+    if (state.page < 0 || state.page >= static_cast<int>(pages.size()) || pages[state.page].parent.empty()) return false;
+    const auto from = pages[state.page].title;
+    const int parent = find_page(pages, pages[state.page].parent);
+    if (parent < 0) return false;
+    set_page(pages, state, parent);
+    const auto& items = pages[parent].items;
+    for (int i = 0; i < static_cast<int>(items.size()); ++i) if (items[i].label == from && focusable(items[i])) state.focus = i;
+    return true;
+}
+
+// Opens the page a row asked for; the caller does it once the row is done.
+inline void go_on(const std::vector<Page>& pages, State& state) {
+    if (state.open.empty()) return;
+    const int page = find_page(pages, state.open);
+    state.open.clear();
+    if (page < 0) return;
+    set_page(pages, state, page);
+    state.accept_from = state.now + 0.4;
+}
+
+// What the pictures of a row show: each option as the picture takes it, its name's place in the list, and which is in use.
+// A row with many choices shows the first, the one in use and the last. An action shows before and after.
+struct Pictured { std::vector<float> values; std::vector<int> choices; int current{-1}; };
+inline Pictured pictured(const Item& item) {
+    Pictured out;
+    switch (item.kind) {
+    case Kind::Toggle:
+        out.values = {0.0f, 1.0f};
+        out.current = item.get_bool && item.get_bool() ? 1 : 0;
+        break;
+    case Kind::Choice: {
+        const int last = static_cast<int>(item.choices.size()) - 1, now = item.get_int ? std::clamp(item.get_int(), 0, (std::max)(last, 0)) : 0;
+        if (last > 3) out.choices = {0, now == 0 || now == last ? last / 2 : now, last};
+        else for (int i = 0; i <= last; ++i) out.choices.push_back(i);
+        for (int i = 0; i < static_cast<int>(out.choices.size()); ++i) {
+            out.values.push_back(static_cast<float>(out.choices[i]));
+            if (out.choices[i] == now) out.current = i;
+        }
+        break;
+    }
+    case Kind::Slider: {
+        const float now = item.get_float ? item.get_float() : item.min;
+        out.values = {0.0f, item.max > item.min ? std::clamp((now - item.min) / (item.max - item.min), 0.0f, 1.0f) : 0.0f, 1.0f};
+        out.current = 1;
+        break;
+    }
+    case Kind::Action:
+        out.values = {0.0f, 1.0f};
+        break;
+    default:
+        break;
+    }
+    return out;
+}
+
 // After a row hid itself (More settings opens the rows below it): focus moves on to the next row, or back.
 inline void settle_focus(const Page& page, State& state) {
     const int count = static_cast<int>(page.items.size());
     if (state.focus < 0 || state.focus >= count || focusable(page.items[state.focus])) return;
+    state.accept_from = state.now + 0.6;
     for (int i = state.focus + 1; i < count; ++i) {
         if (focusable(page.items[i])) { state.focus = i; return; }
     }
@@ -326,21 +426,26 @@ inline void tile_move(const Page& page, State& state, const Moves& moves) {
 }
 
 // Applies one frame of gamepad / keyboard moves. Pages wrap; rows do not.
+// Is there more to read than the line beside the pictures? Without it there is no button for the whole help.
+inline bool has_more_text(const Item& item) {
+    return !item.help_more.empty() || !item.brief.empty() || wuwa_text::first_sentence(item.help) != item.help;
+}
+
 inline void apply_moves(std::vector<Page>& pages, State& state, const Moves& moves) {
     if (pages.empty()) return;
     if (state.page < 0 || state.page >= static_cast<int>(pages.size())) set_page(pages, state, 0);
     if (!moves.any()) return;
     state.source = Source::Buttons;
-    const int count = static_cast<int>(pages.size());
-    if (moves.prev_page) { set_page(pages, state, (state.page + count - 1) % count); return; }
-    if (moves.next_page) { set_page(pages, state, (state.page + 1) % count); return; }
-    if (moves.back) { state.close_requested = true; return; }
+    if (moves.prev_page) { set_page(pages, state, next_in_rail(pages, state.page, -1)); return; }
+    if (moves.next_page) { set_page(pages, state, next_in_rail(pages, state.page, +1)); return; }
+    if (moves.back) { if (!go_back(pages, state)) state.close_requested = true; return; }
     auto& page = pages[state.page];
     if (state.focus < 0 || state.focus >= static_cast<int>(page.items.size()) || !focusable(page.items[state.focus])) {
         state.focus = first_focusable(page);
         if (state.focus < 0) return;
-        if (moves.up || moves.down) return; // the first press only shows where focus is
+        return; // the first press only shows where focus is
     }
+    if (moves.full_text && !page.items[state.focus].picture.empty() && has_more_text(page.items[state.focus])) state.full_text = !state.full_text;
     if (page.tiles) {
         tile_move(page, state, moves);
     } else {
@@ -350,9 +455,10 @@ inline void apply_moves(std::vector<Page>& pages, State& state, const Moves& mov
     auto& item = page.items[state.focus];
     if (!page.tiles && moves.left) nudge(item, -1, moves.scale);
     if (!page.tiles && moves.right) nudge(item, +1, moves.scale);
-    if (moves.accept) activate(item);
+    if (moves.accept && state.now >= state.accept_from) activate(item);
     if (moves.reset && item.reset && (!item.enabled || item.enabled())) item.reset();
     settle_focus(page, state);
+    go_on(pages, state);
 }
 
 // VR setup (1.2.7; owner, 5 Nov 2026: a first-launch VR setup rather than new defaults). A few questions,
@@ -451,6 +557,7 @@ struct Look {
     std::string badge; // e.g. "REC 1:23", shown in red in the header; empty for none
     wuwa_pad3d::Device device{wuwa_pad3d::Device::xbox}; // used last: shortcuts and hints are shown for it
     double time{};     // seconds, for the shortcut playback
+    std::function<void(const std::string&)> cut; // the preview tool: told about text that did not fit, as drawn
 };
 
 // Draws the menu into the current ImGui window, filling pos..pos+size. Pointer

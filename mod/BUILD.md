@@ -22,6 +22,10 @@ catalogs, keep the patch in step from this repository's root:
 `python dev/bundle-languages.py` (catalogs into the embedded
 `wuwa-languages.json`), then `python dev/sync-native-patch.py <UEVR clone>`.
 Both accept `--check`.
+`dev/build-native-limited.py` first compares everything else the compiler reads
+(UEVR, UESDK, libraries) with `dev/build-tree.txt` and refuses to build from
+anything else. After moving a pin, check the new tree against it, then record it
+with `python dev/check-build-tree.py <UEVR tree> --write`.
 Use one compiler worker on the shared PC. For an already configured MSBuild
 project, `dev/build-native-limited.py --project <uevr.vcxproj> --log-dir <folder>`
 sets `/m:1` and `/MP1`, uses low priority and stops above its memory budget.

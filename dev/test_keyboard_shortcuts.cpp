@@ -31,7 +31,7 @@ int main() {
         down(s, grave, 0xc0, play);
         auto r = down(s, h_key, 'H', play);
         assert(r.swallow && r.action == Action::ui && s.presses(Action::ui) == 1);
-        assert(s.chords() == State::chord_bit('H'));
+        assert(s.chords() == s.chord_bit('H'));
         r = repeat(s, h_key, 'H', play);
         assert(r.swallow && r.action == Action::none && s.presses(Action::ui) == 1);
         // Letting go of the VR key first: H stays the mod's until it is released.
@@ -145,6 +145,22 @@ int main() {
         int same = 0;
         for (const auto& o : bindings) same += o.vk == b.vk;
         assert(same == 1 && b.vk != 'W' && b.vk != 'A' && b.vk != 'S' && b.vk != 'D' && b.vk != up_vk && b.vk != down_vk);
+    }
+    // The player's own keys (4.0.0): the shortcut answers to its new key only, and a key held while they change is
+    // still kept from the game, stops counting, and leaves nothing stuck.
+    {
+        State s;
+        std::array<uint8_t, action_count> keys{};
+        for (const auto& b : bindings) keys[static_cast<int>(b.action)] = b.vk;
+        keys[static_cast<int>(Action::ui)] = 'Z';
+        down(s, grave, 0xc0, play);
+        assert(down(s, h_key, 'H', play).action == Action::ui && s.chords() != 0);
+        s.set_keys(keys);
+        assert(s.chords() == 0 && s.vr_held() && repeat(s, h_key, 'H', play).swallow && up(s, h_key, 'H', play).swallow && s.chords() == 0);
+        assert(!down(s, h_key, 'H', play).swallow && !up(s, h_key, 'H', play).swallow);
+        assert(down(s, 0x2c, 'Z', play).action == Action::ui && s.chords() == 1u << static_cast<int>(Action::ui));
+        assert(up(s, 0x2c, 'Z', play).swallow && s.chords() == 0 && s.presses(Action::ui) == 2);
+        assert(down(s, e_key, 'E', play).swallow && s.chords() == State::up_bit);
     }
     // lParam: scan code in bits 16-23, extended in bit 24.
     assert(key_id(0x00290001u) == 0x29 && key_id(0x011d0001u) == 0x11d);

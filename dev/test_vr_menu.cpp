@@ -321,6 +321,9 @@ int main() {
         apply_moves(view, s, accept);
         check(open && s.focus == 2, "opening More settings did not move focus to the first row it showed");
         apply_moves(view, s, accept);
+        check(!rare, "a double press on More settings also changed the first row it showed");
+        s.now = 1.0;
+        apply_moves(view, s, accept);
         check(rare, "a row shown by More settings did not take A");
         Moves up; up.up = true;
         apply_moves(view, s, up);
@@ -358,6 +361,92 @@ int main() {
         check(s.focus == 0, "left went past the first tile");
         apply_moves(pages, s, accept);
         check(picks[0] == 1 && picks[1] == 0, "A on a tile did not run that tile alone");
+    }
+
+    // A tile that opens a page of its own (Help): not in the rail, and Back returns to the tile, not out of the menu.
+    {
+        std::vector<Page> help;
+        State s;
+        int runs = 0;
+        const auto tile = [&](const char* name) { Item item = make(Kind::Action, name); item.run = [&s, name] { s.open = name; }; return item; };
+        Item plain = make(Kind::Action, "Row");
+        plain.run = [&runs] { ++runs; };
+        Page home{"Home", {plain}}, tiles{"Help", {tile("Sick"), tile("Slow"), tile("Nowhere")}}, sick{"Sick", {plain}}, last{"Last", {plain}}, slow{"Slow", {plain}};
+        tiles.tiles = true;
+        sick.parent = slow.parent = "Help";
+        help = {home, tiles, sick, last, slow};
+        set_page(help, s, 1);
+        apply_moves(help, s, move(&Moves::right));
+        apply_moves(help, s, move(&Moves::accept));
+        check(s.page == 4 && s.focus == 0 && s.open.empty(), "a tile did not open its own page");
+        check(rail_page(help, s.page) == 1, "an opened page did not light the page it came from");
+        s.now = 0.1;
+        apply_moves(help, s, move(&Moves::accept));
+        check(runs == 0, "a double press on a tile also ran the first row of its page");
+        s.now = 0.5;
+        apply_moves(help, s, move(&Moves::accept));
+        check(runs == 1, "the first row of an opened page cannot be used");
+        apply_moves(help, s, move(&Moves::back));
+        check(s.page == 1 && s.focus == 1 && !s.close_requested, "back did not return to the tile that opened the page");
+        apply_moves(help, s, move(&Moves::accept));
+        apply_moves(help, s, move(&Moves::next_page));
+        check(s.page == 3, "the next page after an opened page is not the next one of the rail");
+        apply_moves(help, s, move(&Moves::prev_page));
+        check(s.page == 1, "an opened page is in the rail");
+        s.focus = 2;
+        s.now = 9.0;
+        apply_moves(help, s, move(&Moves::accept));
+        check(s.page == 1 && s.open.empty(), "a tile without a page went somewhere");
+        set_page(help, s, 0);
+        apply_moves(help, s, move(&Moves::prev_page));
+        check(s.page == 3, "the rail did not wrap past an opened page at its end");
+        apply_moves(help, s, move(&Moves::back));
+        check(s.close_requested && runs == 1, "back on a page of the rail did not close the menu");
+        help[4].parent = "Gone";
+        s = State{}; s.page = 4;
+        check(!go_back(help, s) && s.page == 4 && rail_page(help, 4) == 4, "a page whose parent is gone did not stay where it is");
+    }
+
+    // What the pictures show: each option, the one in use marked; three of a long list; a slider's ends and its value.
+    {
+        Values w;
+        auto rows = pages_for(w)[0].items;
+        w.flag = true;
+        const auto flag = pictured(rows[1]);
+        check(flag.values == std::vector<float>{0.0f, 1.0f} && flag.current == 1, "a switch does not show off and on");
+        w.pick = 2;
+        const auto pick = pictured(rows[3]);
+        check(pick.choices == std::vector<int>{0, 1, 2} && pick.current == 2, "a short list does not show every option");
+        rows[3].choices = {"A", "B", "C", "D", "E", "F"};
+        const auto many = pictured(rows[3]);
+        check(many.choices == std::vector<int>{0, 2, 5} && many.current == 1, "a long list does not show the first, the one in use and the last");
+        w.pick = 5;
+        const auto at_end = pictured(rows[3]);
+        check(at_end.choices.size() == 3 && at_end.current == 2, "a long list at its end does not mark the last");
+        w.amount = 1.25f;
+        const auto amount = pictured(rows[4]);
+        check(amount.values == std::vector<float>{0.0f, 0.5f, 1.0f} && amount.current == 1, "a slider does not show its ends and its value");
+        w.amount = 99.0f;
+        check(pictured(rows[4]).values[1] == 1.0f, "a value past the end leaves the picture's range");
+        check(pictured(rows[5]).values.size() == 2 && pictured(rows[5]).current == -1, "an action does not show before and after");
+        check(pictured(rows[0]).values.empty(), "a heading has pictures");
+        State s;
+        rows[1].picture = "something";
+        rows[1].help = "Only one sentence.";
+        std::vector<Page> one{{"Only", rows}};
+        apply_moves(one, s, move(&Moves::accept));
+        check(w.flag && s.focus == 1, "a press before anything is marked did more than show where focus is");
+        apply_moves(one, s, move(&Moves::full_text));
+        check(!s.full_text, "the button changed over on a row with nothing more to read");
+        one[0].items[1].help_more = "And a second one.";
+        apply_moves(one, s, move(&Moves::full_text));
+        check(s.full_text, "the button does not change to the full text");
+        s.focus = 3;
+        apply_moves(one, s, move(&Moves::full_text));
+        check(s.full_text, "the button changed over on a row without pictures");
+        s.focus = 1;
+        apply_moves(one, s, move(&Moves::full_text));
+        check(!s.full_text && w.runs == 0, "the button does not change back to the pictures, or did something else");
     }
 
     // Shortcut playback: held controls stay lit through the beats after them; a long press fills, then fires.

@@ -22,7 +22,9 @@ public:
         // Skip Draw reuses one game tick for the eye pair. Native Stereo Fix
         // and Extreme Compatibility would obscure which renderer is selected.
         if (choice == Choice::separate_eyes) current.synchronized_method = 1;
-        current.native_fix = false;
+        // Native is the working baseline, and that is native with its fix: without it the scenery matches between the
+        // eyes and the characters don't (issue 18). Until 4.0.1 this button, the way out, left the fix off.
+        current.native_fix = choice == Choice::native;
         current.extreme_compatibility = false;
         return current;
     }

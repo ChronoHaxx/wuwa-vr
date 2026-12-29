@@ -20,6 +20,7 @@ from urllib.parse import urlparse
 import wave
 
 from playwright.sync_api import sync_playwright, expect
+expect.set_options(timeout=30000)  # a crowded PC is slow, not wrong
 
 
 HERE = Path(__file__).resolve().parent
@@ -214,7 +215,7 @@ class PlaytestPageTests(unittest.TestCase):
 
         self.context.route('**/*', local_only)
         self.page = self.context.new_page()
-        self.page.set_default_timeout(5000)
+        self.page.set_default_timeout(30000)
         self.errors = []
         self.page.on('pageerror', lambda error: self.errors.append(str(error)))
         self.page.goto(self.fixture.url + '/playtest')

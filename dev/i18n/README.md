@@ -26,8 +26,9 @@ python dev/i18n/check_all.py --accept-english
 | What players see | Source | Built by | Checked by |
 | --- | --- | --- | --- |
 | VR mod: the WuWa VR menu, controls cards, tips, notices, the classic UEVR panel | English in `mod/uevr/src`; translations in `mod/localization/wuwa/<lang>.json` | `dev/bundle-languages.py` (embedded in the plugin) | `mod_strings.py check` |
-| Player guide on the website (`guide.html`, `l/<lang>-guide.html`) | `dev/i18n/guide/<lang>.json` | `dev/build-guide.cjs` (run by `dev/build-home.cjs`) | `node dev/build-guide.cjs --check` |
+| Player guide on the website (`guide.html`, `l/<lang>-guide.html`) | `dev/i18n/guide/<lang>.json` | `dev/build-guide.cjs` (run by `dev/build-home.cjs`) | `node dev/build-guide.cjs --check`; `guide_names.py` (options are named as on the screen) |
 | Launcher app | `launcher/native/locales/<lang>.json` | the launcher build | `launcher/native/check-locales.py` |
+| Controls page of the launcher: the shortcuts, what they do, the advice | `launcher/native/menu/<lang>.json`, words from the mod catalogs | `dev/launcher-controls.py` | `dev/launcher-controls.py --check` |
 | Portable web tool | `launcher/localization/launcher/<lang>.json` | served as is | `check_all.py` (same keys and list lengths as English) |
 | Website home pages | `dev/i18n/home/<lang>.json` | `dev/build-home.cjs` | the site build |
 | Website controls card and tables | `mod/controls.json`, words from the mod catalogs | `dev/controls-section.cjs` | `mod_strings.py check` |

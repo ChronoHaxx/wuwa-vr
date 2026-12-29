@@ -31,21 +31,32 @@ local function fixture(has_menu)
         return original_open(name, mode)
     end
     json = {load_file=function() return {version=1, Menu=clone(saved)} end}
+    s.own = {} -- as the plugin: the player's own value of a setting that has another one for a while
+    function s:saved(key) return self.own[key] or self.values[key] end
     uevr = {
         params={vr={
             get_mod_value=function(_, key)
                 if s.unavailable == key then return nil end
+                if key == "WuWaSettings_Temporary" then return s.old_plugin and "" or "1" end
                 return s.values[key]
             end,
             set_mod_value=function(key, value)
+                local before
+                if key == "WuWaSettings_Temporary" then
+                    assert(not s.old_plugin, "An older plugin does not know this key")
+                    key, value = value:match("^([%w_]+)=(.*)$")
+                    before = s.own[key] or s.values[key]
+                end
                 assert(allowed[key], "Unexpected camera/render/input write: " .. key)
                 s.writes[#s.writes+1] = {key=key, value=value}
                 if s.fail_key == key then
                     s.fail_key = nil
                     if s.partial then s.values[key]=s.partial end
+                    if before then s.own[key]=before end
                     return
                 end
                 s.values[key]=value
+                s.own[key]=before
             end,
         }, functions={
             is_drawing_ui=function() return s.ui end,
@@ -181,6 +192,104 @@ test("disabling inside UEVR restores before editing and options are never persis
     local count=#s.writes; s:tick(false); s:tick(false); s:tick(true)
     assert(#s.writes==count); s:original()
     local fresh=fixture(); fresh:tick(true); assert(#fresh.writes==0)
+end)
+
+test("a save while the menu HUD is on writes the player's own values", function()
+    local s=fixture(); s:enable(true,true); s:tick(true); s:active()
+    for key, value in pairs(initial) do assert(equal(s:saved(key), value), "Would be saved: "..key.." = "..s:saved(key)) end
+    s:tick(false); s:tick(false); s:original()
+    assert(next(s.own)==nil, "The plugin still keeps a value apart")
+    s=fixture(); s:enable(true,true); s:tick(true)
+    s:draw(); s:original(); assert(next(s.own)==nil) -- the VR menu opens over the game menu
+end)
+
+test("with an older plugin the menu HUD works as before", function()
+    local s=fixture(); s.old_plugin=true; s:enable(true,true); s:tick(true); s:active()
+    s:tick(false); s:tick(false); s:original()
+end)
+
+-- Saved layouts: the file is shared by every version of the mod, so saving one must not touch the others.
+local function encode(value)
+    if type(value) ~= "table" then return type(value) == "string" and '"'..value..'"' or tostring(value) end
+    local keys, parts = {}, {}
+    for key in pairs(value) do keys[#keys+1] = key end
+    table.sort(keys)
+    for _, key in ipairs(keys) do parts[#parts+1] = '"'..key..'": '..encode(value[key]) end
+    return "{"..table.concat(parts, ", ").."}"
+end
+local function decode(text)
+    local chunk = load("return "..text:gsub('"([%w_]+)"%s*:', '["%1"]='), "json", "t", {})
+    return chunk and chunk() or nil
+end
+local function layouts_session(files, writable)
+    local s = fixture(false)
+    io.open = function(name, mode)
+        if not name:find("WuWaVR-layouts", 1, true) then return original_open(name, mode) end
+        if mode:find("w") then
+            if writable == false then return nil, "no access" end
+            return {write=function(_, text) files[name]=text end, close=function() end}
+        end
+        if files[name] == nil then return nil end
+        return {read=function() return files[name] end, close=function() end}
+    end
+    json = {load_file=function(name) return decode(assert(files[name], "no file")) end,
+        dump_file=function(name, value) if writable == false then return false end; files[name]=encode(value); return true end}
+    s.callbacks, s.values = {}, clone(initial)
+    s.values.VR_ToggleSlateGUIKey="119"
+    assert(loadfile(source))()
+    function s:press(label) self.buttons={[label]=true}; self.callbacks.on_draw_ui() end
+    return s
+end
+local LAYOUTS = "WuWaVR-layouts.json"
+local function two_layouts()
+    local files = {}
+    local s = layouts_session(files); s.values.UI_Distance="3.1"; s:press("Save Gameplay HUD")
+    s.values.UI_Distance="1.4"; s:press("Save Menu HUD")
+    return files
+end
+local function use(files, name) local s=layouts_session(files); s:press("Use "..name.." HUD"); return s.values.UI_Distance end
+
+test("saving one HUD layout keeps the others, also after a restart", function()
+    local files = two_layouts()
+    local s = layouts_session(files); s.values.UI_Distance="4.5"; s:press("Save Dialogue HUD")
+    assert(use(files,"Gameplay")=="3.1" and use(files,"Menu")=="1.4" and use(files,"Dialogue")=="4.5")
+end)
+
+test("a cut-off layout file is read from its spare copy, and kept under another name", function()
+    local files = two_layouts()
+    files[LAYOUTS] = files[LAYOUTS]:sub(1, #files[LAYOUTS]//2)
+    local broken = files[LAYOUTS]
+    local s = layouts_session(files); s:press("Save Dialogue HUD")
+    assert(use(files,"Gameplay")=="3.1" and use(files,"Menu")=="1.4" and use(files,"Dialogue")=="2.1", "a layout is gone")
+    assert(files["WuWaVR-layouts.damaged-1.json"]==broken, "the damaged file was not kept")
+    files[LAYOUTS], files[LAYOUTS..".bak"] = "", nil
+    s = layouts_session(files); s:press("Save Dialogue HUD")
+    assert(files["WuWaVR-layouts.damaged-1.json"]==broken and files["WuWaVR-layouts.damaged-2.json"]=="")
+end)
+
+test("what a newer version stored stays in the file, and its layouts can be used", function()
+    local files = two_layouts()
+    files[LAYOUTS] = files[LAYOUTS]:gsub('"UI_X_Offset"', '"UI_Curve": 0.5, "UI_X_Offset"'):gsub('"version": 1', '"Photo": {"UI_Curve": 2}, "version": 2')
+    assert(use(files,"Gameplay")=="3.1")
+    local s = layouts_session(files); s.values.UI_Distance="4.5"; s:press("Save Dialogue HUD"); s:press("Save Menu HUD")
+    local stored = decode(files[LAYOUTS])
+    assert(stored.version==2 and stored.Photo.UI_Curve==2 and stored.Gameplay.UI_Curve==0.5 and stored.Menu.UI_Curve==0.5)
+    assert(stored.Menu.UI_Distance==4.5 and stored.Gameplay.UI_Distance==3.1 and stored.Dialogue.UI_Distance==4.5)
+end)
+
+test("a layout with a value this version does not accept is not used, and not lost", function()
+    local files = two_layouts()
+    files[LAYOUTS] = files[LAYOUTS]:gsub('"UI_Distance": 3.1', '"UI_Distance": 12.0')
+    assert(use(files,"Gameplay")=="2.1", "it was applied")
+    layouts_session(files):press("Save Dialogue HUD")
+    assert(decode(files[LAYOUTS]).Gameplay.UI_Distance==12)
+end)
+
+test("a layout that cannot be written is reported, and works until the game closes", function()
+    local files = two_layouts(); local before = files[LAYOUTS]
+    local s = layouts_session(files, false); s.values.UI_Distance="4.5"; s:press("Save Dialogue HUD")
+    assert(files[LAYOUTS]==before and table.concat(s.text,"\n"):find("this Lua session only",1,true))
+    s.values.UI_Distance="2"; s:press("Use Dialogue HUD"); assert(s.values.UI_Distance=="4.5")
 end)
 
 io.open=original_open

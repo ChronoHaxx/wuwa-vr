@@ -43,6 +43,7 @@
 #include <spdlog/spdlog.h>
 #include <utility/Scan.hpp>
 
+#include "WuWaGodRay40.hpp"
 #include "WuWaLguiProbe.hpp"
 
 namespace wuwa_god_ray {
@@ -234,7 +235,25 @@ inline bool install() {
         const auto end = base + nt->OptionalHeader.SizeOfImage;
         std::optional<uintptr_t> found{};
         uint32_t views{}, hits{};
+        const auto& build_40 = wuwa_self_port::build40();
+        const bool exact = build_40.family();
+        if (exact) {
+            // Game 4.0: the reviewed function with every byte checked (moved targets aside on another 4.0 build), no search.
+            const auto pass = wuwa_god_ray_40::locate(build_40, [&](uint32_t rva, std::span<uint8_t> out) {
+                return uint64_t(rva) + out.size() <= end - base && checked::executable_site(base + rva, out.size(), module) &&
+                    checked::guarded_copy(out.data(), reinterpret_cast<const void*>(base + rva), out.size());
+            });
+            if (!pass) {
+                install_result = -1;
+                spdlog::error("[WuWaGodRay] the god-ray pass differs from the reviewed 4.0 code; correction off");
+                return;
+            }
+            found = base + *pass;
+            views = wuwa_god_ray_40::views;
+            hits = 1;
+        }
         for (const auto& candidate : pass_patterns) {
+            if (exact) break;
             for (auto at = utility::scan(base, end - base, candidate.pattern); at && hits < 3;
                  at = *at + 1 < end ? utility::scan(*at + 1, end - (*at + 1), candidate.pattern) : std::optional<uintptr_t>{}) {
                 ++hits;
@@ -258,8 +277,8 @@ inline bool install() {
         }
         hook = std::move(*created);
         install_result = 1;
-        spdlog::info("[WuWaGodRay] god-ray pass hooked at {:x} (views +{:x}; scan {} ms)", *found, views_offset,
-            GetTickCount64() - start_ms);
+        spdlog::info("[WuWaGodRay] god-ray pass hooked at {:x} (views +{:x}; {}; {} ms)", *found, views_offset,
+            exact ? "reviewed 4.0 code" : "found by its code", GetTickCount64() - start_ms);
     });
     return install_result.load() == 1;
 }

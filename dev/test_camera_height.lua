@@ -27,7 +27,7 @@ test('first person: the same buttons move and reset its own height (default 0)',
     local f=fixture(); f.values.WuWaControls_CameraMode='3'; f.values.WuWaControls_FirstUp='0'
     f.values.WuWaControls_FixedHeight='120'
     hold(f,L3|Y,20); assert(height(f,'WuWaControls_FirstUp')>0,'Y raised')
-    hold(f,L3|Y|X,2); assert(height(f,'WuWaControls_FirstUp')==0,'reset')
+    hold(f,L3|Y|X,2); assert(height(f,'WuWaControls_FirstUp')==9,'reset')
     assert(height(f,'WuWaControls_FixedHeight')==120,'the fixed camera height is left alone')
 end)
 test('the reset happens once per press: Y still held afterwards moves again', function()
@@ -41,5 +41,37 @@ test('the game camera and Y + X without L3 change nothing', function()
     assert(height(f,'WuWaControls_FixedHeight')==200 and height(f,'WuWaControls_FirstUp')==50)
     f.values.WuWaControls_CameraMode='1'; hold(f,Y|X,5)
     assert(height(f,'WuWaControls_FixedHeight')==200,'no L3, no reset')
+end)
+-- The plugin saves what set_mod_value changes within about two seconds (test_settings_file.cpp), except values set
+-- through WuWaSettings_Temporary. Until 28 Dec 2026 nothing saved a shortcut's change: quitting lost it.
+test('what a held shortcut changes is an ordinary setting, so it is saved', function()
+    local cases={
+        {'3','WuWaControls_FirstUp','9',L3|Y,0,0},{'1','WuWaControls_FixedHeight','30',L3|Y,0,0},
+        {'1','WuWaControls_FixedDistance','150',0x100,255,0},{'0','UI_Distance','2.0',0,0,255,true},{'0','UI_Y_Offset','0.0',0x200,0,0,true}}
+    for _,c in ipairs(cases) do
+        local f=fixture(); f.values.WuWaControls_CameraMode=c[1]; f.values[c[2]]=c[3]
+        if c[7] then f.values.WuWaControls_MouseAssist='true'; f.values.WuWaControls_AdjustMode='true' end
+        f:pad(); for _=1,30 do f:pad(c[4],c[5],c[6]); f:frame() end
+        assert(math.abs(height(f,c[2])-tonumber(c[3]))>0.1,c[2]..' did not change')
+        assert(f.values.WuWaSettings_Temporary==nil,c[2]..' was set for a while only')
+    end
+end)
+test('L3 + D-pad Down goes back to the motion chosen before, also after a restart', function()
+    local KEY,BEFORE='WuWaControls_FirstMotion','WuWaControls_FirstMotionBefore'
+    local function start(saved)
+        local f=fixture(); f.values.WuWaControls_CameraMode='3'
+        for k,v in pairs(saved) do f.values[k]=v end
+        f:frame(); f:pad(); f:frame(); return f
+    end
+    local function press(f) f:pad(L3|2); f:frame(); f:pad(); f:frame(); f:pad(); f:frame() end
+    for _,chosen in ipairs({'0','1','2'}) do
+        local f=start({[KEY]=chosen,[BEFORE]='2'})
+        press(f); assert(f.values[KEY]=='3','full animation')
+        local again=start({[KEY]=f.values[KEY],[BEFORE]=f.values[BEFORE]}) -- the next day, as saved
+        press(again); assert(again.values[KEY]==chosen,'chose '..chosen..', got '..again.values[KEY])
+        press(again); press(again); assert(again.values[KEY]==chosen,'and in the same session')
+    end
+    local old=start({[KEY]='3'}) -- settings from before this was saved
+    press(old); assert(old.values[KEY]=='2')
 end)
 print('Camera height tests passed: '..passed)

@@ -1,13 +1,13 @@
-# Mod source — 1.2.8 beta
+# Mod source — 4.0.0 beta
 
 The release target is
-[beta-1-2-8](https://github.com/ChronoHaxx/wuwa-vr/releases/tag/beta-1-2-8),
-launcher **1.2.8**, backend/package build **clients-uid-1-2-8**, for game
-**3.8**. Source reconstruction, launcher checks, isolated package installation, updater packaging and website checks passed. Headset results and open checks are below.
+[beta-4-0-0](https://github.com/ChronoHaxx/wuwa-vr/releases/tag/beta-4-0-0),
+launcher **4.0.0**, backend/package build **game-4-0-0**, for game
+**4.0**. Source reconstruction, launcher checks, isolated package installation, updater packaging and website checks passed. Headset results and open checks are below.
 The matching `checkpoint.json` and release receipt must identify the final
 artifacts before publication.
 
-The owner played 1.2.0 to 1.2.6 in the headset (Valve Index controllers with a Bigscreen Beyond; a Meta Quest Pro with Virtual Desktop and a Reality Runner treadmill), and the 1.2.7 work on game 3.8 in the headset (SteamVR, Bigscreen Beyond, Kuro launcher copy). The 1.2.8 changes ran on the OpenXR simulator with the Kuro launcher copy of 3.8: the UID and the ESC profile ID are hidden in the game with no black box, and the HUD, menus and 3.8 fixes also pass through the path other 3.8 game clients take. They have not been played in the headset yet, and that path has not run on another client yet. The Steam copy had not downloaded 3.8 yet, so it is not checked on 3.8. The story camera tilt in ultimates and the VR setup questions have not been played through in the headset yet. Many dialogue close-ups still sit wider than the 2D shot. See [the 1.2.8 release notes](../docs/launch-kit/CLIENTS-UID-1.2.8.md).
+The owner played the test builds behind 4.0.0 on game 4.0 in the headset (SteamVR, Kuro launcher copy, UHD download): the HUD and menus, turning the camera on the stereo screen and in mono theatre, and windows and signs on walls. An earlier test build of 4.0.0 was checked in the headset on 28 Dec 2026 (SteamVR, Kuro launcher copy): switching between full VR and the screens, freecam, the floor mirror on the Resonators screen and a few minutes of ordinary play. The exact build in this release was then checked on 29 Dec 2026: it starts and plays, the player ID stays hidden in a recording, a replayed quest shows its whole text, and the VR menu shows its pictures. Moved shortcuts were tried in a simulator only. Saving a camera height you set with a shortcut was only checked by automatic tests. The 4.0 story quest and the new area have not been played in VR yet; if something looks wrong there, please report it without spoilers. Not seen working on 4.0 in the headset yet: god rays. The Steam copy of 4.0 and the smaller HD and SD downloads have not been run yet. Version 1.2.6 and earlier were also played on a Meta Quest Pro with Virtual Desktop. Many dialogue close-ups still sit wider than the 2D shot. See [the 4.0.0 release notes](../docs/launch-kit/GAME-4.0.0.md).
 
 Update the app, then explicitly install the new VR package in step 02: the app
 update preserves the existing selection. Keep the previous package for rollback.

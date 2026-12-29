@@ -17,7 +17,7 @@ using WuWaVR.Manager;
 
 // Actual WPF control events, entirely offscreen. No Show, HWND creation, UI
 // Automation, synthesized desktop input, clipboard, network or helper processes.
-public static class WindowTests
+public static partial class WindowTests
 {
     const BindingFlags PrivateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
     static void Check(bool value, string message) { if (!value) throw new Exception("Window regression: " + message); }
@@ -120,6 +120,7 @@ public static class WindowTests
         public bool RejectRecordStart, AllowRecordStart, AllowLaunch, RejectLaunch, AllowGameSettings, RejectGameSettings;
         public bool RejectCancel, KeepCancelRunning, StallStatus, RestoreFails;
         public int Restores;
+        public object SettingsChoice; public bool RejectSettingsChoice; public int SettingsQuestions;
         public bool StallCancelStatus;
         public int CompleteCancelAfterReads, CancelStatusReads;
         public int GameSettingsWrites;
@@ -190,11 +191,15 @@ public static class WindowTests
                         }
                         Check(AllowLaunch && settings.Count == 1 && Json.Flag(settings, "riskAcknowledged"), "unexpected settings write: only explicit launch risk acceptance is supported");
                         RiskAcknowledgements++; Status["riskAcknowledged"] = true; return Reply(new { ok = true });
+                    case "/api/settings-choice":
+                        SettingsQuestions++;
+                        Check(Json.Text(Json.Read<Dictionary<string, object>>(request.Content.ReadAsStringAsync().GetAwaiter().GetResult()), "id") == store.Selected.release.buildId, "settings asked for another version");
+                        return RejectSettingsChoice ? Reply(new { error = "Fixture question failed" }, HttpStatusCode.InternalServerError) : Reply(SettingsChoice);
                     case "/api/launch":
                         Check(AllowLaunch, "launch route was not enabled for this test");
                         LaunchBody = request.Content.ReadAsStringAsync().GetAwaiter().GetResult();
                         var launch = Json.Read<Dictionary<string, object>>(LaunchBody);
-                        Check(launch.Count == 1 && Json.Text(launch, "id") == store.Selected.release.buildId, "launch did not target only the current installed build");
+                        Check(launch.Count == (launch.ContainsKey("settings") ? 2 : 1) && Json.Text(launch, "id") == store.Selected.release.buildId, "launch did not target only the current installed build");
                         Check(Json.Flag(Status, "riskAcknowledged") && Writes.Count >= 2 && Writes[Writes.Count - 2] == "/api/settings", "launch did not follow explicit risk acknowledgement");
                         Launches++;
                         if (RejectLaunch) return Reply(new { error = "Fixture Windows permission was declined" }, HttpStatusCode.BadRequest);
@@ -270,9 +275,13 @@ public static class WindowTests
         public readonly NoDownload Downloads = new NoDownload();
         public readonly Installed A, B;
         readonly string folder;
+        readonly bool shortcuts;
+        public string Folder { get { return folder; } }
         // publicBetas: A and B are published betas (B newer and selected) instead of local candidates.
-        public Fixture(string root, bool install = true, bool oldSelectedHelper = false, bool publicBetas = false)
+        // movesShortcuts: B, the version in use, can have shortcuts on other buttons.
+        public Fixture(string root, bool install = true, bool oldSelectedHelper = false, bool publicBetas = false, bool movesShortcuts = false)
         {
+            shortcuts = movesShortcuts;
             folder = Path.Combine(root, "window-ui", Guid.NewGuid().ToString("N"));
             Store = new PackageStore(Path.Combine(folder, "manager"));
             if (install)
@@ -310,6 +319,11 @@ public static class WindowTests
                 { "app/dev/wuwa-builds.json", Encoding.UTF8.GetBytes("{}") },
                 { "app/portable.json", Encoding.UTF8.GetBytes(Json.Write(new { packageId = "wuwa-vr-launcher-" + id, defaultBuild = build })) }
             };
+            if (shortcuts && suffix == "b")
+            {
+                files["app/dev/wuwa-builds.json"] = Encoding.UTF8.GetBytes(Json.Write(new { schema = 1, builds = new[] { new { id = build, seed = "builds/" + build + "/profile" } } }));
+                files.Add("app/builds/" + build + "/profile/scripts/02_WuWaVR_PolarControls.lua", Encoding.UTF8.GetBytes("-- inert\nget(\"WuWaControls_PadMap\")\n"));
+            }
             if (steamSupport)
             {
                 files.Add("app/dev/wuwa_game_start.py", Encoding.UTF8.GetBytes("# inert Steam identity fixture"));
@@ -426,7 +440,7 @@ public static class WindowTests
                 }));
                 Check(!Field<Expander>(w, "processRecoveryPanel").IsExpanded && Button(w, "processRecoveryScan").IsEnabled,
                     "recovery cluttered setup or requires a connected/idle backend");
-                Invoke(w, "ShowPage", true); Field<Expander>(w, "processRecoveryPanel").IsExpanded = true;
+                Invoke(w, "ShowPage", true, false); Field<Expander>(w, "processRecoveryPanel").IsExpanded = true;
                 Click(w, Button(w, "processRecoveryScan"));
                 var choices = Tree(Field<StackPanel>(w, "processRecoveryRows")).OfType<CheckBox>().ToArray();
                 Check(scans == 1 && f.Http.Writes.Count == 0 && Field<LauncherBridge>(w, "bridge").Address == null && choices.Length == 3 && choices.All(x => x.IsChecked != true),
@@ -648,7 +662,7 @@ public static class WindowTests
                 Field<ComboBox>(w, "source").SelectedIndex = 2; Field<ComboBox>(w, "fps").SelectedIndex = 2;
                 Field<ComboBox>(w, "size").SelectedIndex = 2; Field<ComboBox>(w, "purpose").SelectedIndex = 1;
                 Field<CheckBox>(w, "compatible").IsChecked = true; Field<CheckBox>(w, "risk").IsChecked = true;
-                Field<Expander>(w, "advancedPanel").IsExpanded = true; Invoke(w, "ShowPage", true);
+                Field<Expander>(w, "advancedPanel").IsExpanded = true; Invoke(w, "ShowPage", true, false);
                 f.Http.Status["job"] = new Dictionary<string, object> { { "kind", "check" }, { "running", false }, { "error", true }, { "code", 1 }, { "output", "Fixture readiness failure retained across languages" } };
                 Invoke(w, "ShowStatus");
                 string evidence = Field<TextBox>(w, "details").Text;
@@ -836,27 +850,51 @@ public static class WindowTests
                     state + ": automatic update repeated in one session");
                 Console.WriteLine("PASS WINDOW automatic public package update: " + state + " (local cache and fake HTTP only)");
             }
+            // An old installer on a new PC: the app was built with an older list, then reads the current one online.
+            foreach (string state in new[] { "untouched", "picked", "installed" })
+            using (var f = new Fixture(root, install: state == "installed", publicBetas: true))
+            {
+                var w = f.Window; var list = Field<ComboBox>(w, "releases");
+                var body = File.ReadAllBytes(Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "../../catalog.public.json")));
+                var current = Json.Read<Catalog>(Encoding.UTF8.GetString(body)).releases.OrderByDescending(r => DateTimeOffset.Parse(r.published)).ToList();
+                if (state != "installed")
+                {
+                    Set(w, "catalog", new Catalog { schema = 1, releases = current.Skip(2).ToList() });
+                    list.Items.Clear(); foreach (var r in current.Skip(2)) list.Items.Add(r);
+                    list.SelectedIndex = state == "picked" ? 1 : 0;
+                }
+                string before = ((Release)list.SelectedItem).id;
+                Set(w, "repo", new RepoClient(new Tests.FixtureHttp(body)));
+                var update = (Task)Invoke(w, "UpdateCatalog", CancellationToken.None, true);
+                PumpUntil(() => update.IsCompleted, "catalog update"); update.GetAwaiter().GetResult();
+                string after = ((Release)list.SelectedItem).id;
+                Check(after == (state == "untouched" ? current[0].id : before), state + ": wrong version chosen after the online list: " + after);
+                Console.WriteLine("PASS WINDOW version chosen after the online list: " + state + " (fake HTTP only)");
+            }
             // Launch in VR offers a waiting package update once per version per session, and never blocks.
-            foreach (string state in new[] { "launchCurrent", "cancel", "updateFirst", "rolledBack", "testBuild" })
+            // A package for another game version is offered too, with its own text (nobody should start the old one unaware).
+            foreach (string state in new[] { "launchCurrent", "cancel", "updateFirst", "rolledBack", "testBuild", "otherGameLaunchCurrent", "otherGameUpdateFirst" })
             using (var f = new Fixture(root, publicBetas: state != "testBuild"))
             {
                 var w = f.Window; f.Http.AllowLaunch = true; f.Http.Status["riskAcknowledged"] = true;
                 var c = f.Package("c", "2099-01-01T00:00:00Z");
+                bool otherGame = state.StartsWith("otherGame"), updateFirst = state == "updateFirst" || state == "otherGameUpdateFirst";
+                if (otherGame) c.gameVersion = "9.9";
                 if (state == "rolledBack") { f.Store.Install(Path.Combine(f.Store.Cache, c.sha256 + ".zip"), c, CancellationToken.None); f.Store.Select(f.B); }
                 Field<Catalog>(w, "catalog").releases.Add(c);
                 Connect(w);
                 var asked = new List<string>();
-                int answer = state == "cancel" ? -1 : state == "updateFirst" ? 1 : 0;
+                int answer = state == "cancel" ? -1 : updateFirst ? 1 : 0;
                 Set(w, "choiceOverride", new Func<string, int>(key => { asked.Add(key); return answer; }));
                 Click(w, Field<Button>(w, "launchButton"));
-                bool offered = state == "launchCurrent" || state == "cancel" || state == "updateFirst";
-                Check(asked.SequenceEqual(offered ? new[] { "launchPackageUpdate" } : new string[0]), state + ": wrong update offer " + String.Join(",", asked));
+                bool offered = state == "launchCurrent" || state == "cancel" || updateFirst || otherGame;
+                Check(asked.SequenceEqual(offered ? new[] { otherGame ? "launchPackageUpdateGame" : "launchPackageUpdate" } : new string[0]), state + ": wrong update offer " + String.Join(",", asked));
                 Check(f.Http.Launches == (state == "cancel" ? 0 : 1), state + ": launch count " + f.Http.Launches);
-                Check(f.Store.Selected.release.id == (state == "updateFirst" ? c.id : f.B.release.id) && f.Downloads.Requests == 0,
+                Check(f.Store.Selected.release.id == (updateFirst ? c.id : f.B.release.id) && f.Downloads.Requests == 0,
                     state + ": package after the offer");
-                if (state == "updateFirst") Check(f.Store.State.previous == f.B.folder, "update first lost the way back");
+                if (updateFirst) Check(f.Store.State.previous == f.B.folder, "update first lost the way back");
                 if (state == "cancel") Check(Field<TextBlock>(w, "operationText").Text == new Strings()["notChanged"], "cancelled offer not explained");
-                if (state == "launchCurrent" || state == "cancel")
+                if (state == "launchCurrent" || state == "otherGameLaunchCurrent" || state == "cancel")
                 {
                     // Declined: not asked again this session. Cancelled: asked again next time.
                     var again = (Task<bool>)Invoke(w, "OfferUpdateBeforeLaunch", CancellationToken.None);
@@ -864,6 +902,65 @@ public static class WindowTests
                     Check(state == "cancel" ? !again.Result && asked.Count == 2 : again.Result && asked.Count == 1, state + ": offer repeated wrongly");
                 }
                 Console.WriteLine("PASS WINDOW launch offers a waiting package update: " + state + " (local cache and fake HTTP only)");
+            }
+            // A test app that carries two tests leads through them in order, whatever was in use before: the button names the
+            // next test, a launch asks before it starts an older one, and nothing is installed unasked.
+            foreach (string state in new[] { "olderTest", "publicVersion", "launchAnyway", "lastTest", "wentBack" })
+            using (var f = new Fixture(root, publicBetas: state == "publicVersion"))
+            {
+                var w = f.Window; f.Http.AllowLaunch = true; f.Http.Status["riskAcknowledged"] = true;
+                Release first = f.Package("first"), second = f.Package("second"), beta = f.Package("public", "2099-06-01T00:00:00Z");
+                first.created = "2099-01-01T00:00:00Z"; second.created = "2099-01-02T00:00:00Z";
+                Field<Catalog>(w, "catalog").releases.InsertRange(0, new[] { second, first, beta });
+                if (state == "lastTest" || state == "wentBack")
+                {
+                    var one = f.Store.Install(Path.Combine(f.Store.Cache, first.sha256 + ".zip"), first, CancellationToken.None);
+                    f.Store.Install(Path.Combine(f.Store.Cache, second.sha256 + ".zip"), second, CancellationToken.None);
+                    if (state == "wentBack") f.Store.Select(one);
+                }
+                Connect(w); string from = f.Store.Selected.release.id;
+                Await(w, "AutoUpdatePackage");
+                Check(f.Store.Selected.release.id == from, state + ": a test was installed unasked");
+                var button = Button(w, "updatePackage"); string label = Convert.ToString(button.Content);
+                var next = state == "lastTest" ? beta : state == "wentBack" ? second : first;
+                Check(button.Visibility == Visibility.Visible && label == String.Format(new Strings()["updatePackageTo"], next.DisplayLabel), state + ": the button offers " + label);
+                var asked = new List<string>();
+                Set(w, "choiceOverride", new Func<string, int>(key => { asked.Add(key); return state == "launchAnyway" ? 0 : 1; }));
+                Click(w, Field<Button>(w, "launchButton"));
+                bool question = state == "olderTest" || state == "publicVersion" || state == "launchAnyway";
+                Check(asked.SequenceEqual(question ? new[] { "launchPackageUpdate" } : new string[0]), state + ": wrong offer " + String.Join(",", asked));
+                Check(f.Store.Selected.release.id == (question && state != "launchAnyway" ? first.id : from) && f.Http.Launches == 1 && f.Downloads.Requests == 0,
+                    state + ": wrong version launched, or something was downloaded");
+                Console.WriteLine("PASS WINDOW a test app leads through its tests: " + state + " (local cache and fake HTTP only)");
+            }
+            // A launch that changes the version asks which settings to go on with, when there are two sets. Losing the newer
+            // ones without a word was the fault (28 Dec 2026): the answer goes to the helper, cancel changes nothing.
+            foreach (string state in new[] { "saved", "current", "cancel", "uninstalled", "nothingToAsk", "questionFails", "sameVersion", "olderHelper" })
+            using (var f = new Fixture(root))
+            {
+                var w = f.Window; f.Http.AllowLaunch = true; f.Http.Status["riskAcknowledged"] = true;
+                if (state != "olderHelper") f.Http.Status["settingsChoice"] = true;
+                f.Http.Status["selected"] = state == "sameVersion" ? f.B.release.buildId : "another-build"; f.Http.Status["selectionMatches"] = state == "sameVersion";
+                f.Http.RejectSettingsChoice = state == "questionFails";
+                var saved = new { key = "saved", build = f.B.release.buildId, name = "", changedAt = "2026-12-20T10:00:00.0000000+00:00" };
+                f.Http.SettingsChoice = state == "nothingToAsk" ? (object)new { ok = true, kind = "", options = new object[0] } :
+                    state == "uninstalled" ? new { ok = true, kind = "uninstalled", options = new object[] { saved, new { key = "supplied", build = f.B.release.buildId, name = "", changedAt = "" } } } :
+                    new { ok = true, kind = "own", options = new object[] { saved, new { key = "current", build = "gone-build", name = "Gone version", changedAt = "2026-12-28T10:00:00.0000000+00:00" } } };
+                Connect(w);
+                var asked = new List<string>();
+                Set(w, "choiceOverride", new Func<string, int>(key => { asked.Add(key); return state == "cancel" ? -1 : state == "saved" ? 1 : 0; }));
+                Click(w, Field<Button>(w, "launchButton"));
+                bool question = state == "saved" || state == "current" || state == "cancel" || state == "uninstalled";
+                Check(asked.SequenceEqual(question ? new[] { "settingsChoice" } : new string[0]), state + ": wrong settings question " + String.Join(",", asked));
+                Check(f.Http.SettingsQuestions == (state == "sameVersion" || state == "olderHelper" ? 0 : 1), state + ": the helper was asked " + f.Http.SettingsQuestions + " times");
+                Check(f.Http.Launches == (state == "cancel" ? 0 : 1), state + ": launch count " + f.Http.Launches);
+                if (state == "cancel") Check(Field<TextBlock>(w, "operationText").Text == new Strings()["notChanged"] && f.Http.RiskAcknowledgements == 0, "cancelled settings question changed something");
+                else Check(Json.Text(Json.Read<Dictionary<string, object>>(f.Http.LaunchBody), "settings") == (state == "uninstalled" ? "supplied" : question ? state : ""), state + ": wrong settings sent: " + f.Http.LaunchBody);
+                string shown = Field<string>(w, "settingsQuestion"); var s = new Strings();
+                if (state == "saved") Check(shown.StartsWith(String.Format(s["settingsChoice"], f.B.release.DisplayLabel)) && shown.Contains(s["settingsSaved"] + ": from " + f.B.release.DisplayLabel) &&
+                    shown.Contains(s["settingsInUse"] + ": from Gone version") && shown.Contains(new DateTimeOffset(2026, 12, 28, 10, 0, 0, TimeSpan.Zero).ToLocalTime().ToString("g", System.Globalization.CultureInfo.GetCultureInfo("en"))),
+                    "the question does not say whose settings, or how old: " + shown);
+                Console.WriteLine("PASS WINDOW launch asks which settings: " + state + " (fake HTTP only)");
             }
             foreach (string state in new[] { "launchNow", "updateApp" })
             using (var f = new Fixture(root))
@@ -953,11 +1050,12 @@ public static class WindowTests
             }
             using (var f = new Fixture(root))
             {
-                // Player docs live on the website only (4 Nov 2026): the footer opens it in the
+                // The guide lives on the website only (4 Nov 2026): the footer opens it in the
                 // player's language, and the English-only report form says so. No helper is needed.
+                // The Controls page (4.0.0) is no copy of it: it is built from the mod's own lists (ControlsTests.cs).
                 var w = f.Window; string opened = null; Set(w, "openOverride", new Action<string>(url => opened = url));
                 Check(!Field<List<Button>>(w, "actions").Any(b => new[] { "guide", "fullControls" }.Contains(Convert.ToString(b.Tag))),
-                    "the launcher still links a guide or controls page of its own");
+                    "the launcher still links a guide of its own");
                 Click(w, Button(w, "website"));
                 Check(opened == "https://chronohaxx.github.io/wuwa-vr/", "the English website link opened " + opened);
                 Field<ComboBox>(w, "languages").SelectedIndex = 1; Drain();
@@ -1126,7 +1224,7 @@ public static class WindowTests
                 }
                 Click(w, Field<Button>(w, "heroHelp"));
                 Check(Field<bool>(w, "troubleshootingVisible"), "Get help did not open Troubleshooting");
-                Invoke(w, "ShowPage", false);
+                Invoke(w, "ShowPage", false, false);
                 // A launch that stops reporting reads as stuck, not as still starting.
                 f.Http.Status["launch"] = new Dictionary<string, object> { { "current", true }, { "running", true }, { "cancellable", true }, { "phase", "injected" },
                     { "stalled", true }, { "ownerPid", 4242 }, { "message", "Fixture worker stopped reporting" } };
@@ -1578,7 +1676,7 @@ public static class WindowTests
             {
                 var w = f.Window; var pending = new TaskCompletionSource<ControllerDiagnostics.Report>(); int reads = 0;
                 Set(w, "controllerProbeOverride", new Func<CancellationToken, Task<ControllerDiagnostics.Report>>(c => { Interlocked.Increment(ref reads); return pending.Task; }));
-                Invoke(w, "ShowPage", true); Field<Expander>(w, "controllerPanel").IsExpanded = true;
+                Invoke(w, "ShowPage", true, false); Field<Expander>(w, "controllerPanel").IsExpanded = true;
                 Check(!Button(w, "controllerCopy").IsEnabled && Button(w, "controllerRefresh").IsEnabled, "controller check requires an installed helper or exposes empty copy");
                 Button(w, "controllerRefresh").RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
                 Check(Field<bool>(w, "controllerChecking") && Field<TextBlock>(w, "controllerState").Text == new Strings()["controllerChecking"] &&
@@ -1637,6 +1735,7 @@ public static class WindowTests
                     "clipboard failure stranded the report or hid retry guidance");
                 Console.WriteLine("PASS WINDOW controller probe and clipboard failures stay localized, private and retryable (fake probe/clipboard)");
             }
+            RunControls(root);
         Console.WriteLine("Offscreen WPF checks passed; no window was shown and no helper/game process was started.");
         }
         finally { SynchronizationContext.SetSynchronizationContext(previousContext); }

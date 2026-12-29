@@ -20,9 +20,13 @@
 #include "utility/Input.hpp"
 #include "utility/WuWaModuleCapture.hpp"
 #include "utility/WuWaBrand.hpp"
+#include "utility/WuWaMenuKeys.hpp"
 #include "utility/WuWaLguiProbe.hpp"
 #include "utility/WuWaPlanarProbe.hpp"
 #include "utility/WuWaConfigSave.hpp"
+#include "utility/WuWaSettingsFile.hpp"
+#include "utility/WuWaSettingsReset.hpp"
+#include "utility/WuWaLocalizedUI.hpp"
 #include "utility/WuWaLodProbe.hpp"
 #include "utility/WuWaTranslucencyStereo.hpp"
 #include "utility/WuWaKuroReflection.hpp"
@@ -887,6 +891,9 @@ void Framework::post_message(UINT message, WPARAM w_param, LPARAM l_param) {
 }
 
 bool Framework::on_message(HWND wnd, UINT message, WPARAM w_param, LPARAM l_param) {
+    // The game is closing: its last settings change may still be waiting to be written.
+    if (message == WM_CLOSE || message == WM_DESTROY) save_changes_before_close();
+
     m_last_message_time = std::chrono::steady_clock::now();
 
     if (!m_initialized) {
@@ -986,6 +993,21 @@ bool Framework::on_message(HWND wnd, UINT message, WPARAM w_param, LPARAM l_para
 
     ImGui_ImplWin32_WndProcHandler(wnd, message, w_param, l_param);
 
+    // WuWa: keys pressed in the menu stay there, wherever the mouse is (utility/WuWaMenuKeys.hpp).
+    bool game_release{false};
+    if (wuwa_test::is_wuwa()) {
+        static wuwa_menu_keys::Filter menu_keys{};
+        const bool open = m_draw_ui && !m_ui_passthrough;
+        if (message == WM_KEYDOWN || message == WM_KEYUP) {
+            if (menu_keys.key(message == WM_KEYDOWN, (l_param & (1 << 30)) != 0, static_cast<uint8_t>(w_param & 0xff), open)) return false;
+            game_release = message == WM_KEYUP;
+        } else if (message == WM_CHAR && open) {
+            return false;
+        } else if (message == WM_KILLFOCUS || message == WM_SETFOCUS) {
+            menu_keys.reset();
+        }
+    }
+
     {
         // If the user is interacting with the UI we block the message from going to the game.
         const auto& io = ImGui::GetIO();
@@ -1012,7 +1034,7 @@ bool Framework::on_message(HWND wnd, UINT message, WPARAM w_param, LPARAM l_para
             // ImGui currently wants keyboard or mouse capture.
             const bool forward_focus = wuwa_test::is_focus_message(message)
                 && VR::get() != nullptr && VR::get()->forward_window_focus();
-            if (!forward_focus && !forcefully_allowed_messages.contains(message)) {
+            if (!forward_focus && !game_release && !forcefully_allowed_messages.contains(message)) {
                 if (m_is_ui_focused) {
                     if (io.WantCaptureMouse || io.WantCaptureKeyboard || io.WantTextInput)
                         return false;
@@ -1099,6 +1121,39 @@ std::filesystem::path Framework::get_persistent_dir() {
     return result;
 }
 
+// What config.txt gets: every setting as it is now, except that a value set only for a while is the player's own.
+wuwa_auto_save::Values Framework::settings_to_save() {
+    auto& temporary = wuwa_auto_save::temporary();
+    for (int tries = 1;; ++tries) {
+        const auto version = temporary.version();
+        utility::Config cfg{};
+        wuwa_settings_file::emptied().clear();
+
+        for (auto& mod : m_mods->get_mods()) {
+            mod->on_config_save(cfg);
+        }
+
+        auto values = cfg.get_key_values();
+        if (temporary.put_own(values, version) || tries == 5) return values;
+    }
+}
+
+void Framework::save_changes() {
+    std::scoped_lock _{m_config_mtx};
+    if (!m_unsaved.time_to_look(std::chrono::steady_clock::now()) || wuwa_config_save::paused.load()) return;
+    if (m_unsaved.look(settings_to_save())) save_config();
+}
+
+void Framework::save_changes_before_close() {
+    if (m_game_data_initialized && m_mods_fully_initialized && wuwa_settings_file::config_read) {
+        // Not a plain lock: whoever holds it may be waiting for this very thread, and the game must still close.
+        std::unique_lock lock{m_config_mtx, std::defer_lock};
+        for (int i = 0; i < 50 && !lock.try_lock(); ++i) Sleep(10);
+        if (lock.owns_lock() && m_unsaved.unsaved(settings_to_save())) save_config();
+    }
+    wuwa_settings_file::finish(std::chrono::seconds{1});
+}
+
 void Framework::save_config() {
     std::scoped_lock _{m_config_mtx};
 
@@ -1107,35 +1162,95 @@ void Framework::save_config() {
         return;
     }
 
+    if (!wuwa_settings_file::config_read) {
+        // The values in memory are defaults, not the player's: read the file first.
+        spdlog::warn("config.txt could not be read before; reading it again before saving");
+        m_mods->reload_config();
+        if (!wuwa_settings_file::config_read) {
+            spdlog::error("Not saving config.txt: it still cannot be read");
+            return;
+        }
+    }
+
     spdlog::info("Saving config config.txt");
 
-    utility::Config cfg{};
+    auto values = settings_to_save();
+    m_unsaved.saving(values);
+    VR::get()->save_cameras();
 
-    for (auto& mod : m_mods->get_mods()) {
-        mod->on_config_save(cfg);
-    }
+    wuwa_settings_file::save_later(get_persistent_dir("config.txt"), std::move(values), wuwa_settings_file::Backup::use,
+        wuwa_settings_file::emptied(), [](bool saved) {
+            if (!saved) {
+                spdlog::error("Failed to save config: the old file is unchanged");
+                if (g_framework != nullptr) g_framework->m_unsaved.failed();
+                return;
+            }
+            spdlog::info("Saved config");
+            if (g_framework == nullptr) return;
+            if (auto& sm = g_framework->get_shared_memory(); sm) {
+                sm->data().signal_frontend_config_setup = true;
+                spdlog::info("Signaled frontend config setup");
+            }
+        });
+}
 
-    if (!cfg.save(get_persistent_dir("config.txt").string())) {
-        spdlog::info("Failed to save config");
-        return;
-    }
+// Before a reset, or before going back: a copy of the settings as they are now (utility/WuWaSettingsReset.hpp).
+bool Framework::keep_settings_copy() {
+    if (!wuwa_settings_file::config_read || !wuwa_settings_file::finish()) return false;
+    auto values = wuwa_settings_file::load(get_persistent_dir("config.txt"), wuwa_settings_file::Backup::use).values;
+    for (const auto& [key, value] : settings_to_save()) values[key] = value;
+    for (const auto& name : wuwa_settings_file::emptied()) values.erase(name);
+    const auto now = std::time(nullptr);
+    std::tm local{};
+    localtime_s(&local, &now);
+    m_settings_copies_read = false;
+    return wuwa_settings_reset::keep(get_persistent_dir(), values, local);
+}
 
-    spdlog::info("Saved config");
-
-    if (auto& sm = g_framework->get_shared_memory(); sm) {
-        sm->data().signal_frontend_config_setup = true;
-        spdlog::info("Signaled frontend config setup");
-    }
+bool Framework::keep_settings() try {
+    std::scoped_lock _{m_config_mtx};
+    return keep_settings_copy();
+} catch (const std::exception& e) {
+    spdlog::error("Failed to keep a copy of the settings: {}", e.what());
+    return false;
 }
 
 void Framework::reset_config() try {
     std::scoped_lock _{m_config_mtx};
 
+    m_reset_failed = !keep_settings_copy();
+    if (m_reset_failed) {
+        spdlog::error("Settings not reset: a copy of them could not be written");
+        return;
+    }
+
     m_mods->reload_config(true);
+    save_config();
 
     spdlog::info("Removed config");
 } catch (const std::exception& e) {
     spdlog::error("Failed to reset config: {}", e.what());
+}
+
+void Framework::bring_back_settings(const std::filesystem::path& copy) try {
+    std::scoped_lock _{m_config_mtx};
+
+    const auto kept = wuwa_settings_file::load(copy, wuwa_settings_file::Backup::ignore);
+    m_reset_failed = kept.state != wuwa_settings_file::State::ok || !keep_settings_copy();
+    if (m_reset_failed) {
+        spdlog::error("Settings not brought back: the copy cannot be read, or the settings now cannot be kept");
+        return;
+    }
+
+    m_mods->reload_config(true); // a text setting that was empty is not in the copy
+    utility::Config cfg{};
+    for (const auto& [key, value] : kept.values) cfg.set(key, value);
+    for (auto& mod : m_mods->get_mods()) mod->on_config_load(cfg, false);
+    save_config();
+
+    spdlog::info("Settings brought back from {}", copy.filename().string());
+} catch (const std::exception& e) {
+    spdlog::error("Failed to bring settings back: {}", e.what());
 }
 
 void Framework::reload_config() try {
@@ -1250,6 +1365,45 @@ void Framework::invalidate_device_objects() {
     }
 
     m_wants_device_object_cleanup = false;
+}
+
+// The reset asks first; the settings from before it can be brought back, also after a restart.
+void Framework::draw_reset_config() {
+    enum class Ask { nothing, reset, bring_back };
+    static Ask ask{Ask::nothing};
+    static std::vector<wuwa_settings_reset::Copy> copies;
+    static std::size_t chosen{};
+    if (!std::exchange(m_settings_copies_read, true)) { // also after "Put everything back" in the VR menu
+        copies = wuwa_settings_reset::copies(get_persistent_dir());
+        ask = Ask::nothing;
+    }
+
+    const wuwa_ui::FontScope font;
+    if (ask == Ask::nothing) {
+        if (wuwa_ui::Button("Reset to Default Settings")) ask = Ask::reset;
+        // All of them: after a second reset the newest copy holds only defaults, and the player's own is an older one.
+        for (std::size_t i = 0; i < copies.size(); ++i) {
+            const auto text = wuwa_ui::format("Bring back the settings from %s", copies[i].when.c_str());
+            if (!ImGui::Button((wuwa_l10n::visual(text) + "###wuwa-bring-back-settings-" + std::to_string(i)).c_str())) continue;
+            ask = Ask::bring_back;
+            chosen = i;
+        }
+        if (m_reset_failed) wuwa_ui::TextWrapped("Nothing was changed: a copy of your settings could not be written.");
+        return;
+    }
+
+    if (ask == Ask::reset) wuwa_ui::TextWrapped("Put every setting back to its default? The ones you have now are kept, so you can bring them back.");
+    else wuwa_ui::TextWrapped("Use the settings from %s again? The ones you have now are kept, so you can go back.",
+        copies[chosen].when.c_str());
+    // Cancel comes first: a second click in the same place must not confirm.
+    if (wuwa_ui::Button("Cancel")) ask = Ask::nothing;
+    ImGui::SameLine();
+    if (wuwa_ui::Button(ask == Ask::reset ? N_("Reset all settings") : N_("Bring them back"))) {
+        if (ask == Ask::reset) reset_config();
+        else bring_back_settings(copies[chosen].path);
+        m_settings_copies_read = false;
+        ask = Ask::nothing;
+    }
 }
 
 void Framework::draw_ui() {
@@ -1369,9 +1523,7 @@ void Framework::draw_ui() {
     }
 
     if (m_mods_fully_initialized) {
-        if (ImGui::Button("Reset to Default Settings")) {
-            reset_config();
-        }
+        draw_reset_config();
     }
 
     ImGui::EndGroup();
@@ -1924,6 +2076,7 @@ void Framework::call_on_frame() {
     if (is_init_ok) {
         // Run mod frame callbacks.
         m_frame_worker->execute();
+        save_changes();
         m_mods->on_frame();
     }
 }

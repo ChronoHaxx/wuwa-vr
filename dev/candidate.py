@@ -29,12 +29,14 @@ Never touches installed packages, the public catalog or feed, the game or OpenXR
 """
 import argparse
 import hashlib
+import importlib.util
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -110,6 +112,7 @@ def main() -> None:
     p.add_argument('--plan', type=Path)
     p.add_argument('--skip-unit', action='store_true')
     p.add_argument('--recorder', type=Path, help='a rebuilt wuwa-recorder.exe (dev/build-recorder.py --out)')
+    p.add_argument('--injector', type=Path, help='a rebuilt Custom_UEVR_Injector.exe (mod/BUILD.md)')
     a = p.parse_args()
 
     if len(a.title) > 100:
@@ -159,6 +162,14 @@ def main() -> None:
     pdb = matching_pdb(dll)
     if not MCP.exists():
         sys.exit(f'missing the test plugin {MCP}')
+    spec = importlib.util.spec_from_file_location('check_build_tree', REPO / 'dev/check-build-tree.py')
+    check = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(check)
+    if not check.is_test_plugin(MCP):
+        sys.exit(f'{MCP} is not the recorded test plugin (TEST_PLUGIN in dev/check-build-tree.py)')
+    foreign = check.differences(UPSTREAM)
+    if foreign:
+        sys.exit(f'{len(foreign)} files of the build tree are not the recorded build sources: {foreign[:6]}')
     if a.recorder:
         # Refuse before anything is written: the recorder must pass its own GPU and encoder self-tests.
         if a.recorder.name != 'wuwa-recorder.exe' or not a.recorder.is_file():
@@ -186,6 +197,22 @@ def main() -> None:
     if not source_options or missing_options:
         sys.exit(f'{shipped_recorder} predates the branch recorder (no {", ".join(missing_options) or "options found"}): '
                  'build it with dev/build-recorder.py --out <folder> and pass --recorder <folder>/wuwa-recorder.exe')
+    # The injector is a program of its own and the package takes the base's. If its source changed since that base, the
+    # test would run the old one and nobody would notice (28 Dec 2026: the settings fixes changed both).
+    base_commit = read(base / 'app/builds' / old['id'] / 'source-identity.json').get('sourceCommit', '')
+    injector_changed = subprocess.run(['git', '-C', str(REPO), 'diff', '--quiet', base_commit, 'HEAD', '--', 'mod/injector/GUI'],
+                                      capture_output=True).returncode != 0
+    if injector_changed and not a.injector:
+        sys.exit(f'mod/injector changed since {base.name}: build it (mod/BUILD.md) and pass --injector')
+    if a.injector:
+        if a.injector.name != 'Custom_UEVR_Injector.exe' or 'WUWA_INJECTOR_TARGET_PATH_V1'.encode('utf-16-le') not in a.injector.read_bytes():
+            sys.exit(f'--injector must be a Custom_UEVR_Injector.exe built with the overlay: {a.injector}')
+        with tempfile.TemporaryDirectory(prefix='wuwa-injector-test-') as work:
+            for name in ('test_injector_graphics.ps1', 'test_injector_target_path.ps1'):
+                test = subprocess.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File',
+                    str(REPO / 'dev' / name), '-AssemblyPath', str(a.injector), '-OutputRoot', work], capture_output=True, text=True)
+                if test.returncode:
+                    sys.exit(f'the injector fails {name}: {(test.stderr or test.stdout).strip()[:600]}')
     print(f'{tag}: {build} from {branch} {commit[:8]} on {base.name}', flush=True)
 
     folder.mkdir(parents=True)
@@ -236,6 +263,9 @@ def main() -> None:
         if not branch_copy.name.startswith('test_') and not script.exists() and branch_copy.name in shipped:
             shutil.copy2(branch_copy, script)
             print('new launcher script from branch:', script.name, flush=True)
+    if a.injector:
+        shutil.copy2(a.injector, out / 'app' / runtime / 'Custom_UEVR_Injector.exe')
+        print('injector from', a.injector, flush=True)
     if a.recorder:
         shutil.copy2(a.recorder, out / 'app/dev-tools/wuwa-recorder.exe')
         print('recorder from', a.recorder, flush=True)

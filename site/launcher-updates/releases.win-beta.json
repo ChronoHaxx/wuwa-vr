@@ -2,12 +2,12 @@
   "Assets": [
     {
       "PackageId": "ChronoHaxx.WuWaVR",
-      "Version": "1.2.8",
+      "Version": "4.0.0",
       "Type": "Full",
-      "FileName": "https://github.com/ChronoHaxx/wuwa-vr/releases/download/beta-1-2-8/ChronoHaxx.WuWaVR-1.2.8-win-beta-full.nupkg",
-      "SHA1": "E8F94DDE05DB18A24737B0265B22647DC23F2BF6",
-      "SHA256": "0E931EF42DA76A3D2CD45B9A6C1069ABE06BC4AA40866A1A82E9809B2B3540B9",
-      "Size": 3999142
+      "FileName": "https://github.com/ChronoHaxx/wuwa-vr/releases/download/beta-4-0-0/ChronoHaxx.WuWaVR-4.0.0-win-beta-full.nupkg",
+      "SHA1": "D18D5C0E7D0407A6A4C6BDAD74A731CB1FF9F62C",
+      "SHA256": "D3E41D8AEB95E7E871387B972E79505544889A327389EA17F8FACADFBBDF6943",
+      "Size": 4080237
     }
   ]
 }

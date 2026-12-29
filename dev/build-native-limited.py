@@ -10,10 +10,15 @@ refuses to start if any file still differs. MSBuild does not notice a changed
 RCDATA asset, so the .rc is touched when an asset is newer than its .res, and
 after linking the DLL must contain every asset's current bytes. On 15 Oct 2026
 test 17 shipped without six changed files and with a stale language bundle.
+
+Everything else the compiler reads must be as recorded (check-build-tree.py), or
+the build refuses to start: on 24 Dec 2026 the shared upstream tree held another
+project's changes. --workers N is for a full build with N cores booked.
 """
 import argparse
 import ctypes
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -70,6 +75,13 @@ def source_differences(tree):
     return out
 
 
+def base_differences(tree):
+    spec = importlib.util.spec_from_file_location('check_build_tree', REPO / 'dev/check-build-tree.py')
+    check = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(check)
+    return check.differences(tree), hashlib.sha256(check.LIST.read_bytes().replace(b'\r\n', b'\n')).hexdigest()
+
+
 def embedded_assets(tree):
     """(rc file, asset path) for every RCDATA asset in the tree's resource scripts that mod/uevr carries."""
     assets = []
@@ -109,9 +121,11 @@ def memory():
     return {'load_percent': m.load, 'available_gib': round(m.available / 2**30, 2)}
 
 
-def check_headroom():
+def check_headroom(floor_gib=8.0):
+    """Stops the build when the PC runs short of memory. The build itself takes 1.2 GiB with one compiler and 2.5 with
+    three (25 Dec 2026). A stop loses every file compiled in that run, so a lower floor can be the kinder choice."""
     m = memory()
-    if m['load_percent'] > 85 or m['available_gib'] < 8:
+    if m['available_gib'] < floor_gib or (floor_gib >= 8 and m['load_percent'] > 85):
         raise MemoryError(f'Insufficient headroom: {m}')
     return m
 
@@ -122,6 +136,9 @@ def main():
     parser.add_argument('--log-dir', type=Path, required=True)
     parser.add_argument('--msbuild', type=Path, default=Path(
         'C:/Program Files/Microsoft Visual Studio/2022/Community/MSBuild/Current/Bin/MSBuild.exe'))
+    parser.add_argument('--workers', type=int, default=1, choices=range(1, 9), help='compiler processes at once')
+    parser.add_argument('--floor-gib', type=float, default=8.0,
+        help='stop below this much free memory (default 8, and above 85%% in use; lower only as agreed for the whole PC)')
     args = parser.parse_args()
     if os.name != 'nt' or not args.project.is_file() or not args.msbuild.is_file():
         parser.error('A Windows MSBuild executable and an existing .vcxproj are required')
@@ -134,6 +151,10 @@ def main():
     tree = args.project.resolve().parents[3]
     if not (tree / 'src/Framework.cpp').is_file():
         parser.error(f'{tree} does not look like the upstream UEVR tree')
+    foreign, base_hash = base_differences(tree)
+    if foreign:
+        parser.error(f'{len(foreign)} files are not the recorded build sources, for example ' + ', '.join(foreign[:6])
+                     + '. See dev/check-build-tree.py')
     copied = mirror_sources(tree)
     differ = source_differences(tree)
     if differ:
@@ -160,26 +181,26 @@ def main():
     targets.write_text(
         '<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">\n'
         '<ItemDefinitionGroup>\n<ClCompile><MultiProcessorCompilation>false</MultiProcessorCompilation>'
-        '<AdditionalOptions>%(AdditionalOptions) /MP1</AdditionalOptions></ClCompile>\n</ItemDefinitionGroup>\n'
+        f'<AdditionalOptions>%(AdditionalOptions) /MP{args.workers}</AdditionalOptions></ClCompile>\n</ItemDefinitionGroup>\n'
         '<ItemDefinitionGroup Condition="\'$(MSBuildProjectName)\' == \'uevr\' and '
         '\'$(Configuration)\' == \'RelWithDebInfo\'">\n<Link><ProgramDatabaseFile>'
         + str(pdb) + '</ProgramDatabaseFile></Link>\n</ItemDefinitionGroup>\n</Project>\n', encoding='utf-8')
     cmd = [str(args.msbuild), str(args.project), '/t:Build', '/m:1', '/nr:false',
            '/p:Configuration=RelWithDebInfo', '/p:Platform=x64', '/p:BuildInParallel=false',
-           '/p:MultiProcessorCompilation=false', '/p:CL_MPCount=1',
+           '/p:MultiProcessorCompilation=false', f'/p:CL_MPCount={args.workers}',
            '/p:ForceImportAfterCppTargets=' + str(targets), '/v:minimal']
-    result = {'command': cmd, 'compiler_tail_options': '/MP1 (imported command-line option, not environment)',
-              'started': time.strftime('%Y-%m-%dT%H:%M:%S%z'), 'before': check_headroom(),
+    result = {'command': cmd, 'compiler_tail_options': f'/MP{args.workers} (imported command-line option, not environment)',
+              'started': time.strftime('%Y-%m-%dT%H:%M:%S%z'), 'before': check_headroom(args.floor_gib),
               'log': str(log), 'status': 'running', 'priority': 'BelowNormal',
               'installed': False,
               'sources': {'repo_commit': commit, 'mod_uevr_uncommitted': bool(dirty), 'mod_uevr_sha256': source_hash(),
-                          'copied_into_tree': copied, 'parity': 'mod/uevr == upstream tree (line endings aside)',
+                          'base_and_libraries_sha256': base_hash, 'copied_into_tree': copied, 'parity': 'mod/uevr == upstream tree (line endings aside)',
                           'resource_scripts_touched': touched}}
     receipt.write_text(json.dumps(result, indent=2), encoding='utf-8')
     with log.open('w', encoding='utf-8') as output:
         proc = subprocess.Popen(cmd, stdout=output, stderr=subprocess.STDOUT, env=env,
                                 creationflags=subprocess.BELOW_NORMAL_PRIORITY_CLASS)
-        print(f'Build PID {proc.pid}; one compiler worker; {log}', flush=True)
+        print(f'Build PID {proc.pid}; {args.workers} compiler worker(s); {log}', flush=True)
         try:
             last_report = time.monotonic()
             process = psutil.Process(proc.pid)
@@ -187,7 +208,7 @@ def main():
             telemetry = args.log_dir / ('processes-' + stamp + '.jsonl')
             result['process_telemetry'] = str(telemetry)
             while proc.poll() is None:
-                result['last_memory'] = check_headroom()
+                result['last_memory'] = check_headroom(args.floor_gib)
                 children = []
                 try:
                     for child in process.children(recursive=True):

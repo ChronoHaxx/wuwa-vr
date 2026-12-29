@@ -409,26 +409,6 @@ vr::EVRCompositorError D3D11Component::on_frame(VR* vr) {
         m_engine_ui_ref.reset();
     }
 
-    if (m_engine_ui_ref.has_texture() && m_engine_ui_ref.has_rtv()) {
-        D3D11_TEXTURE2D_DESC desc{};
-        static_cast<ID3D11Texture2D*>(m_engine_ui_ref.tex.Get())->GetDesc(&desc);
-        const auto masks=vr->get_wuwa_controls().privacy_rectangles(static_cast<int32_t>(desc.Width),static_cast<int32_t>(desc.Height));
-        D3D11_RECT rects[2]{}; UINT count{};
-        for (const auto& r : masks) if (r.valid()) rects[count++]={r.left,r.top,r.right,r.bottom};
-        if (count) {
-            ComPtr<ID3D11DeviceContext1> context1;
-            if (SUCCEEDED(context.As(&context1))) {
-                const float black[]{0.0f,0.0f,0.0f,1.0f};
-                context1->ClearView(m_engine_ui_ref.rtv.Get(),black,rects,count);
-            } else {
-                // Never silently publish the unmasked UI on an older context.
-                const float black[]{0.0f,0.0f,0.0f,1.0f};
-                context->ClearRenderTargetView(m_engine_ui_ref,black);
-                SPDLOG_INFO_EVERY_N_SEC(5,"[WuWaPrivacy] Rectangular clear unavailable; entire game UI masked.");
-            }
-        }
-    }
-
     // In both screen modes the panel is the game picture: hiding the HUD (L3 + B)
     // leaves the HUD out of it. Before 1.2.2 the stereo screen dropped its panels
     // instead, a fully black view (Lelouche, 13 Oct 2026); mono was already right.

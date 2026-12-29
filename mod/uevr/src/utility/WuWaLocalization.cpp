@@ -1,5 +1,6 @@
 #define NOMINMAX
 #include "WuWaLocalization.hpp"
+#include "WuWaShortcutKeys.hpp"
 #include "uevr-imgui/font_robotomedium.hpp"
 #include <nlohmann/json.hpp>
 #include <icu.h>
@@ -111,20 +112,49 @@ Json read_override(const std::filesystem::path& path) {
     std::ifstream stream{path,std::ios::binary};
     return Json::parse(stream,nullptr,false);
 }
+// What an Arabic line needs before shaping. Vowel marks are left out, as usual on buttons and menus: ImGui cannot
+// place a mark over its letter and drew them beside it. A sign keeps its number ("-100", not "100-"): the mark
+// before it (U+200E) makes the pair read left to right. So does a number its Latin unit ("1024 px", "50%").
+// Returns whether the line has Arabic letters.
+bool prepare_rtl(std::vector<UChar>& line) {
+    const auto digit=[&](size_t i) { return i<line.size() && line[i]>='0' && line[i]<='9'; };
+    const auto latin=[&](size_t i) { return i<line.size() && ((line[i]>='a' && line[i]<='z') || (line[i]>='A' && line[i]<='Z')); };
+    const auto has_unit=[&](size_t i) { // from the first digit of a number
+        while(digit(i) || (i<line.size() && (line[i]=='.' || line[i]==',') && digit(i+1))) ++i;
+        return latin(i) || (i<line.size() && (line[i]=='%' || line[i]==0x00B0)) || (i<line.size() && line[i]==' ' && latin(i+1));
+    };
+    std::vector<UChar> out;
+    bool arabic=false;
+    for(size_t i=0;i<line.size();++i) {
+        const auto c=static_cast<unsigned>(line[i]);
+        if((c>=0x064B && c<=0x0652) || c==0x0670) continue;
+        if((c>=0x0620 && c<=0x064A) || c==0x200F) arabic=true;
+        const auto before=i ? static_cast<unsigned>(line[i-1]) : ' ';
+        const bool sign=c=='-' || c=='+';
+        if(sign && digit(i+1) && (before==' ' || before=='(')) out.push_back(0x200E);
+        else if(digit(i) && !digit(i-1) && !latin(i-1) && before!='.' && before!=',' && before!='-' && before!='+' && has_unit(i)) out.push_back(0x200E);
+        out.push_back(line[i]);
+    }
+    line=std::move(out);
+    return arabic;
+}
 // Shapes and orders one line for drawing; always=true also when Arabic is not
-// the active language (its name in the language picker).
+// the active language (its name in the language picker). A line with Arabic runs from the right even when it
+// starts with a Latin name ("VR كامل"); one without ("REC 12:34", "-1.50") from the left.
 std::string shape_line(std::string_view value,bool always=false) {
     if((!rtl && !always) || !icu().ready() || value.empty()) return std::string(value);
     const int count=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,value.data(),static_cast<int>(value.size()),nullptr,0);
     if(count<=0 || count>8192) return std::string(value);
     std::vector<UChar> input(count), arabic(count*2+32), output(count*2+32);
     MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,value.data(),static_cast<int>(value.size()),reinterpret_cast<wchar_t*>(input.data()),count);
+    const bool from_right=prepare_rtl(input);
+    if(input.empty()) return {};
     UErrorCode err=U_ZERO_ERROR;
-    const int shaped_length=icu().shape(input.data(),count,arabic.data(),static_cast<int>(arabic.size()),U_SHAPE_LETTERS_SHAPE,&err);
+    const int shaped_length=icu().shape(input.data(),static_cast<int>(input.size()),arabic.data(),static_cast<int>(arabic.size()),U_SHAPE_LETTERS_SHAPE,&err);
     if(U_FAILURE(err)) return std::string(value);
     auto* bidi=icu().open();
     if(!bidi) return std::string(value);
-    icu().paragraph(bidi,arabic.data(),shaped_length,UBIDI_DEFAULT_LTR,nullptr,&err);
+    icu().paragraph(bidi,arabic.data(),shaped_length,from_right ? UBIDI_RTL : UBIDI_DEFAULT_LTR,nullptr,&err);
     const int written=U_SUCCESS(err) ? icu().reorder(bidi,output.data(),static_cast<int>(output.size()),UBIDI_DO_MIRRORING|UBIDI_REMOVE_BIDI_CONTROLS,&err) : 0;
     icu().close(bidi);
     if(U_FAILURE(err) || written<=0) return std::string(value);
@@ -256,8 +286,20 @@ std::string lookup(std::string_view english,bool record) {
     return std::string(english);
 }
 }
-std::string translate(std::string_view english) { return lookup(english,true); }
-std::string translate_quiet(std::string_view english) { return lookup(english,false); }
+std::string down_name() {
+    constexpr std::string_view lead="L3 + ";
+    const auto whole=lookup("L3 + D-pad Down",false);
+    return whole.starts_with(lead) ? whole.substr(lead.size()) : std::string{};
+}
+namespace {
+// Texts name the shortcuts as they shipped; the player may have moved them (4.0.2, WuWaShortcutKeys.hpp).
+std::string with_shortcuts(std::string text) {
+    if(!wuwa_shortcut_keys::moved()) return text;
+    return wuwa_shortcut_keys::named(std::move(text),wuwa_shortcut_keys::in_use(),down_name());
+}
+}
+std::string translate(std::string_view english) { return with_shortcuts(lookup(english,true)); }
+std::string translate_quiet(std::string_view english) { return with_shortcuts(lookup(english,false)); }
 std::vector<std::string> missing_strings() {
     std::scoped_lock lock{mutex};
     return {missing.begin(),missing.end()};

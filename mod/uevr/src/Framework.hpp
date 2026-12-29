@@ -16,6 +16,8 @@
 #include <sdk/threading/ThreadWorker.hpp>
 #include <mods/vr/d3d12/CommandContext.hpp>
 
+#include "utility/WuWaAutoSave.hpp"
+
 class Mods;
 class VR;
 namespace wuwa_lgui_probe {
@@ -143,7 +145,12 @@ public:
     }
 
     void save_config();
+    // Saves settings that changed since the last save (utility/WuWaAutoSave.hpp).
+    void save_changes();
+    void save_changes_before_close();
     void reset_config();
+    void bring_back_settings(const std::filesystem::path& copy);
+    bool keep_settings(); // a copy of the settings as they are now, beside config.txt; false: none was written
     void reload_config();
 
     enum class RendererType : uint8_t {
@@ -317,6 +324,12 @@ private:
 
     std::recursive_mutex m_input_mutex{};
     std::recursive_mutex m_config_mtx{};
+    wuwa_auto_save::Watch m_unsaved{}; // under m_config_mtx, except failed()
+    wuwa_auto_save::Values settings_to_save();
+    bool keep_settings_copy();
+    void draw_reset_config();
+    bool m_reset_failed{};
+    bool m_settings_copies_read{}; // the list in the reset window is up to date
     std::recursive_mutex m_imgui_mtx{};
     std::recursive_mutex m_patch_mtx{};
 

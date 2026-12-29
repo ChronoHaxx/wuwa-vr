@@ -78,6 +78,17 @@ local function write(key, value)
     return ok and equal(read(key), value)
 end
 
+-- For the temporary menu HUD: the plugin keeps the player's own value as the saved one until write() sets this key
+-- again. Otherwise a crash, or a save at that moment, made the menu's placement the player's (28 Dec 2026).
+local TEMPORARY = "WuWaSettings_Temporary"
+local function write_for_a_while(key, value)
+    if specs[key] == nil or not valid(specs[key], value) then return false end
+    local known, answer = pcall(function() return vr:get_mod_value(TEMPORARY) end)
+    if not known or answer ~= "1" then return write(key, value) end -- an older plugin
+    local ok = pcall(function() vr.set_mod_value(TEMPORARY, key .. "=" .. tostring(value)) end)
+    return ok and equal(read(key), value)
+end
+
 local function change(key, value)
     local before = read(key)
     if before == nil then report(key .. " unavailable; left unchanged.", true); return end
@@ -111,31 +122,80 @@ local function valid_layout(layout)
     for _, spec in ipairs(groups.hud) do
         if not valid(spec, layout[spec[1]]) then return false end
     end
-    for key in pairs(layout) do
-        local allowed = false
-        for _, spec in ipairs(groups.hud) do if key == spec[1] then allowed = true end end
-        if not allowed then return false end
-    end
     return true
 end
 
--- JSON is UEVR's profile-local Lua file API. Layouts contain only the five HUD
--- settings above; never replay arbitrary mod values from a file.
-local function load_saved()
+-- JSON is UEVR's profile-local Lua file API. Only the five HUD settings above are
+-- ever applied; never replay arbitrary mod values from a file. The file is shared by
+-- all versions of the mod, so what this one does not know, or cannot use, stays in it.
+local layout_spare = layout_file .. ".bak"
+local function load_one(name)
     -- First run has no bookmark file. Avoid logging a JSON parse error for
     -- that normal condition; UEVR resolves both APIs under profile/data.
-    local file = io.open(layout_file, "r")
-    if file == nil then return nil end
+    local file = io.open(name, "r")
+    if file == nil then return nil, false end
     file:close()
-    return json.load_file(layout_file)
+    local ok, saved = pcall(json.load_file, name)
+    if ok and type(saved) == "table" and next(saved) ~= nil then return saved, true end
+    return nil, true
+end
+-- The saved layouts, and whether the file itself is there but cannot be read: then its spare copy counts.
+local function load_saved()
+    local saved, there = load_one(layout_file)
+    if saved ~= nil or not there then return saved, false end
+    return load_one(layout_spare), true
 end
 if json ~= nil then
     local ok, saved = pcall(load_saved)
-    if ok and type(saved) == "table" and saved.version == 1 then
+    if ok and saved ~= nil then
         for _, name in ipairs(layout_names) do
             if valid_layout(saved[name]) then layouts[name] = saved[name] end
         end
     end
+end
+-- A file that cannot be read is kept under another name before it is written again.
+local function keep_damaged()
+    local file = assert(io.open(layout_file, "rb"))
+    local text = file:read("a"); file:close()
+    for i = 1, 99 do
+        local name = "WuWaVR-layouts.damaged-" .. i .. ".json"
+        local taken = io.open(name, "rb")
+        if taken ~= nil then taken:close()
+        else
+            local copy = assert(io.open(name, "wb"))
+            copy:write(text); copy:close()
+            log.log_error("WuWaComfort: " .. layout_file .. " could not be read; kept as " .. name)
+            return
+        end
+    end
+end
+-- Only this layout changes in the file; every other one, and values added by a newer version, stay as they are.
+local function store_layout(name, values)
+    local saved, damaged = load_saved()
+    if damaged then keep_damaged()
+    elseif saved ~= nil then assert(json.dump_file(layout_spare, saved, 4) ~= false) end
+    if saved == nil then
+        saved = {version = layouts.version}
+        for _, slot in ipairs(layout_names) do saved[slot] = layouts[slot] end
+    end
+    local slot = type(saved[name]) == "table" and saved[name] or {}
+    for key, value in pairs(values) do slot[key] = value end
+    saved[name] = slot
+    if saved.version == nil then saved.version = layouts.version end
+    if json.dump_file(layout_file, saved, 4) == false then return false end
+    -- The backend's dump_file can return true even after a stream
+    -- write fails, so check the persisted contents before claiming save.
+    local stored = load_one(layout_file)
+    if stored == nil or not valid_layout(stored[name]) then return false end
+    for key, value in pairs(values) do
+        if not equal(stored[name][key], value) then return false end
+    end
+    for slot_name in pairs(saved) do
+        if stored[slot_name] == nil then return false end
+    end
+    -- First the spare held what was there before; now that the file is whole, this change too.
+    pcall(json.dump_file, layout_spare, saved, 4)
+    return true
 end
 
 local function save_layout(name)
@@ -147,22 +207,8 @@ local function save_layout(name)
     end
     layouts[name] = values
     if json ~= nil then
-        local ok, result = pcall(json.dump_file, layout_file, layouts, 4)
-        if ok and result ~= false then
-            -- The backend's dump_file can return true even after a stream
-            -- write fails, so check the persisted contents before claiming save.
-            local read_ok, stored = pcall(load_saved)
-            local matched = read_ok and type(stored) == "table" and stored.version == 1
-            for _, slot in ipairs(layout_names) do
-                if layouts[slot] ~= nil then
-                    matched = matched and valid_layout(stored and stored[slot])
-                    for _, spec in ipairs(groups.hud) do
-                        matched = matched and equal(stored[slot][spec[1]], layouts[slot][spec[1]])
-                    end
-                end
-            end
-            if matched then report(name .. " HUD layout saved."); return end
-        end
+        local ok, stored = pcall(store_layout, name, values)
+        if ok and stored then report(name .. " HUD layout saved."); return end
     end
     report(name .. " layout kept for this Lua session only; file save unavailable.", true)
 end
@@ -370,7 +416,7 @@ local function menu_enter()
             -- Track the attempted write as well: a failed read-back can still
             -- mean the backend accepted the value and needs restoration.
             menu_owned[key] = {before = before[key], applied = desired[key]}
-            if not write(key, desired[key]) then
+            if not write_for_a_while(key, desired[key]) then
                 local actual = read(key)
                 if actual ~= nil then menu_owned[key].applied = actual end
                 menu_wait_clear = true
@@ -601,7 +647,7 @@ uevr.sdk.callbacks.on_draw_ui(function()
         menu_release("Manual controls opened; reopen the game menu to resume / 已打开手动控制，请重新打开游戏菜单")
     end
     imgui.text("WuWa VR comfort controls")
-    imgui.text("Changes apply live. UEVR saves current settings on exit.")
+    imgui.text("Changes apply live and are saved within about two seconds.")
     draw_group("rendering")
     imgui.text("These are live switches. Replacing a backend DLL still needs a restart.")
     imgui.text("Keep Native Stereo Fix on for materials. The supplied timing fix uses r.OneFrameThreadLag=0.")

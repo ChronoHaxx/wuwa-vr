@@ -72,7 +72,7 @@
       "플레이 준비 완료: 게임, VR 모드, 헤드셋 줄 위에 VR로 실행과 VR 없이 플레이."
     ],
     "caption": "앱이 한국어로 그린 실제 런처 화면입니다. 경로와 런타임은 환경마다 다릅니다.",
-    "controls": "게임 중 L3 + R3으로 WuWa VR 메뉴를 엽니다. UEVR 전체 설정은 메뉴의 Menu 페이지에 있는 All settings (classic UEVR menu)에 있습니다.",
+    "controls": "게임 중 L3 + R3으로 WuWa VR 메뉴를 엽니다. UEVR 전체 설정: HUD → 추가 설정 → 모든 설정 (클래식 UEVR 메뉴)",
     "guide": "설치·업데이트·복구 전체 가이드",
     "names": [
       "설치",
@@ -122,7 +122,7 @@
     "hold": "L3를 누른 채로",
     "more": "제스처",
     "names": "버튼 이름",
-    "psNote": "PlayStation 지원은 실험 기능입니다.",
+    "psNote": "PlayStation 지원은 실험 기능입니다. 4.0.0 버전부터 대부분을 다른 버튼으로 옮길 수 있습니다. WuWa VR 메뉴의 조작 페이지나 런처에서 바꾸세요.",
     "freecam": "자유 카메라 사용 중",
     "mouse": "HUD / 마우스 모드 사용 중",
     "uevr": "WuWa VR 메뉴가 열려 있을 때",
@@ -132,6 +132,10 @@
   "faq": {
     "title": "자주 묻는 질문",
     "items": [
+      [
+        "명조 {game}에서 작동하나요?",
+        "네. {app} 버전은 {game}용입니다. HUD, 메뉴, 입체 화면, 모노 극장은 공식 Kuro 런처판을 헤드셋으로 플레이하며 확인했습니다. Steam판 {game}은 아직 시험하지 못했으니 결과를 알려 주세요. 게임의 대규모 업데이트 뒤에는 새 WuWa VR이 나올 때까지 VR 화면이 깨질 수 있습니다. 그동안에는 'VR 없이 플레이'를 사용하세요."
+      ],
       [
         "어떤 헤드셋이 되나요?",
         "WuWa VR는 OpenXR을 사용합니다. Bigscreen Beyond(SteamVR)와 Quest Pro(SteamVR, Virtual Desktop)에서 Xbox 컨트롤러로 실제 플레이했습니다. 다른 OpenXR 헤드셋도 작동할 것입니다. 내장 시뮬레이터로 일반 화면에서도 체험할 수 있습니다."

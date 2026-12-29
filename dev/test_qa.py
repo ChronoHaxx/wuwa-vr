@@ -106,6 +106,42 @@ class QaTests(unittest.TestCase):
         reply = line("10:04:00", "info", '[WuWaTest] {"id":"2c7b","lod_probe":{"active":true,"refused":0,"unavailable":false}}')
         self.assertEqual(len(qa.session(LOG + "\n" + reply, MATRIX["known_off"])["refused"]), 1)
 
+    def test_a_4_0_session_reads_the_tables_of_its_own_version(self):
+        ui = "[WuWaLguiRedirect] code compatibility route="
+        good = "\n".join([LOG.splitlines()[0], line("15:55:13", "info", "[WuWaSelfPort] game build 6b203acb (reference 6ace6377): found 104/151 sites "
+                          "(104 moved) in 173 ms; ranges 62 unchanged, 19 changed, 34 not found; refused [ccde0c]"),
+            line("15:55:14", "info", ui + "hud matched=30/30 bytes=10207 build=reviewed-4.0"),
+            line("15:55:14", "error", "[WuWaLguiRedirect] code mismatch rva=4116a70 size=65 readable=true expected=1 actual=2 live=3"),
+            line("15:55:14", "info", ui + "world-labels matched=0/20 bytes=34664 build=reviewed-4.0"),
+            line("15:55:22", "info", '[WuWaLguiRedirect] menu_stages context=hud stages=[{"refused":0,"unavailable":"x"}]')])
+        s = qa.session(good, MATRIX["known_off"])
+        self.assertEqual(s["refused"], [])
+        self.assertEqual({n: r for n, r, _ in qa.invariants(s)}["self-port"], "pass")
+        bad = good + "\n" + line("15:55:15", "error", "[WuWaLguiRedirect] code mismatch rva=410bfc0 size=12 readable=true expected=1 actual=2 live=3") \
+            + "\n" + line("15:55:15", "info", ui + "menu-stage3 matched=21/22 bytes=3514 build=reviewed-4.0")
+        self.assertEqual(len(qa.session(bad, MATRIX["known_off"])["refused"]), 1)
+
+    def test_the_new_facts_of_test_36_are_read(self):
+        text = "\n".join([
+            line("20:00:05", "info", "[WuWaMemory] 5 s after a view switch: view 1, eye 2688x2688, graphics card 8100 of 10051 MB, PC memory 300 MB"),
+            line("20:01:05", "info", "[WuWaMemory] 5 s after a view switch: view 0, eye 2688x2688, graphics card 9268 of 10051 MB, PC memory 410 MB"),
+            line("20:02:00", "info", "[WuWaScreenWait] shown=same_frame panels=300 average_ms=8.00 longest_ms=12.00 timeouts=0"),
+            line("20:03:00", "info", "[WuWaScreenWait] shown=next_frame panels=300 average_ms=1.00 longest_ms=4.00 timeouts=0"),
+            line("20:04:00", "info", "[WuWaMirror] character screen: mirrors on, new pictures yes, drawn yes"),
+            line("20:04:01", "info", "[WuWaCLV] one-eye rebuild detector: watching (volume at view state +27e8)")])
+        s = qa.session(LOG + "\n" + text)
+        inv = {n: (r, d) for n, r, d in qa.invariants(s)}
+        self.assertEqual(inv["graphics-memory"][0], "pass")
+        self.assertIn("9268 of 10051", inv["graphics-memory"][1])
+        self.assertEqual(inv["swapchains"][0], "pass")
+        shown = qa.session_text(s, qa.invariants(s))
+        for want in ("full VR", "one picture later: 300 pictures, 1.0 ms", "usual: 300 pictures, 8.0 ms", "mirrors on, new pictures yes", "watching"):
+            self.assertIn(want, shown)
+        full = LOG + "\n" + line("20:05:00", "warning", "[WuWaMemory] the graphics card is full, expect a much lower frame rate: view 0, eye 3292x3292, "
+                                 "graphics card 10200 of 10051 MB, PC memory 2400 MB") + "\n" + line("20:05:01", "error", "[VR] xrWaitSwapchainImage failed: X")
+        inv = {n: r for n, r, _ in qa.invariants(qa.session(full))}
+        self.assertEqual((inv["graphics-memory"], inv["swapchains"]), ("fail", "fail"))
+
     def test_a_layout_loop_or_an_unshared_camera_fails(self):
         log = LOG + "\n" + line("10:01:00", "info", "[Plugin] WuWaHud: Layout keeps changing; stopped checking") + "\n" + \
             line("10:01:01", "info", "[WuWaStereoBase] action=ignored reason=disabled caller_rva=0 verified_site=false source_call=0")

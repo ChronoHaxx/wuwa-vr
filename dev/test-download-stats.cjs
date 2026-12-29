@@ -10,7 +10,7 @@ const r128 = {tag_name: 'beta-1-2-8', published_at: '2026-11-17T15:38:13Z', draf
   asset('START-HERE.txt', 4), asset('WuWa-VR-Launcher.zip', 19), asset('WuWa-VR-Setup.exe', 9), asset('WuWa-VR-Source.zip', 1)]};
 const r127 = {tag_name: 'beta-1-2-7', published_at: '2026-11-12T12:45:42Z', draft: false, prerelease: true, assets: [
   asset('WuWa-VR-Launcher.zip', 40), asset('WuWa-VR-Setup.exe', 12)]};
-const draft = {tag_name: 'beta-1-2-9', published_at: null, draft: true, assets: [asset('WuWa-VR-Setup.exe', 3)]};
+const draft = {tag_name: 'beta-4-0-0', published_at: null, draft: true, assets: [asset('WuWa-VR-Setup.exe', 3)]};
 const clone = value => JSON.parse(JSON.stringify(value));
 
 function fakeFetch(pages, seen = []) {
@@ -47,7 +47,7 @@ check('first run logs every asset, skips drafts and totals by category', () => {
   const next = stats.nextFiles({releases: [r128, r127, draft], date: '2026-11-23'});
   const log = stats.parseCsv(next.assets);
   assert.equal(log.length, 9);
-  assert(!log.some(row => row.tag === 'beta-1-2-9'), 'drafts are not counted');
+  assert(!log.some(row => row.tag === 'beta-4-0-0'), 'drafts are not counted');
   const latest = JSON.parse(next.latest);
   assert.deepEqual(latest.totals, {all: 97, installer: 21, app_update: 9, mod_package: 59, source: 1, docs: 7, other: 0});
   assert.deepEqual(latest.releases.map(r => r.tag), ['beta-1-2-8', 'beta-1-2-7'], 'newest release first');

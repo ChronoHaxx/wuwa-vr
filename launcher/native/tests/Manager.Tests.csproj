@@ -6,7 +6,7 @@
   <ItemGroup><PackageReference Include="Velopack" Version="1.2.161"/><Compile Include="LauncherUpdateTests.cs"/><Compile Include="ProcessRecoveryTests.cs"/><Compile Include="UninstallTests.cs"/><Compile Include="OldVersionsTests.cs"/></ItemGroup>
   <ItemGroup><Reference Include="System"/><Reference Include="System.Core"/><Reference Include="System.Net.Http"/><Reference Include="System.IO.Compression"/><Reference Include="System.IO.Compression.FileSystem"/><Reference Include="System.Web.Extensions"/>
     <Reference Include="WindowsBase"/><Reference Include="PresentationCore"/><Reference Include="PresentationFramework"/>
-    <Reference Include="WuWa VR"><HintPath>..\bin\Release\WuWa VR.exe</HintPath></Reference><Compile Include="Tests.cs"/><Compile Include="WindowTests.cs"/><Compile Include="EndToEndTests.cs"/><Compile Include="ControllerDiagnosticsTests.cs"/>
+    <Reference Include="WuWa VR"><HintPath>..\bin\Release\WuWa VR.exe</HintPath></Reference><Compile Include="Tests.cs"/><Compile Include="WindowTests.cs"/><Compile Include="ControlsTests.cs"/><Compile Include="EndToEndTests.cs"/><Compile Include="ControllerDiagnosticsTests.cs"/>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets"/>
 </Project>

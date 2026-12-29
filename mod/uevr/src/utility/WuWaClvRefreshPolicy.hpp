@@ -195,6 +195,19 @@ private:
 // changes neither. observe() returns the stale eye (0 first, 1 second) once one
 // eye changed and the other did not within window_pairs. A signature of 0 means
 // unreadable; new view states start a new baseline.
+// One value for a volume and the textures of its cascades; 0 when it does not look as measured. The textures sit in
+// three groups of three pointers and a number (constructors on 3.7, 3.8 and 4.0). Until Test 36 the numbers were read as
+// pointers too, so one that did not look like a pointer made every volume "unreadable" and the detector silent.
+constexpr std::uint64_t volume_fold(std::uint64_t volume, const std::array<std::uint64_t, 12>& slots) noexcept {
+    std::uint64_t hash = 1469598103934665603ull ^ volume;
+    for (std::size_t i = 0; i < slots.size(); ++i) {
+        if (i % 4 == 3) continue;
+        if ((slots[i] & 7) != 0 || (slots[i] != 0 && slots[i] < 0x10000)) return 0;
+        hash = (hash ^ slots[i]) * 1099511628211ull;
+    }
+    return hash ? hash : 1;
+}
+
 class MismatchDetector {
 public:
     static constexpr std::uint64_t window_pairs = 6;
@@ -215,11 +228,13 @@ public:
         }
         const bool changed[2]{signatures[0] != signatures_[0], signatures[1] != signatures_[1]};
         signatures_ = signatures;
-        if (changed[0] && changed[1]) pending_.reset();
-        else for (int eye = 0; eye < 2; ++eye) {
-            if (!changed[eye]) continue;
-            if (pending_ && pending_->eye != eye) pending_.reset(); // the other eye followed in time
-            else if (!pending_) pending_ = Pending{eye, pair};
+        // Both eyes were filled. The render thread may still be writing one of them while this reads, so the rest of
+        // that eye can change in the next pairs: not a rebuild of its own.
+        if ((changed[0] && changed[1]) || (pending_ && changed[1 - pending_->eye])) {
+            pending_.reset();
+            settled_at_ = pair + window_pairs;
+        } else if (pair >= settled_at_ && !pending_) {
+            for (int eye = 0; eye < 2; ++eye) if (changed[eye]) pending_ = Pending{eye, pair};
         }
         if (pending_ && pair >= pending_->pair + window_pairs) {
             const int stale = 1 - pending_->eye;
@@ -233,7 +248,28 @@ private:
     struct Pending { int eye; std::uint64_t pair; };
     std::array<std::uint64_t, 2> states_{}, signatures_{};
     std::optional<Pending> pending_{};
+    std::uint64_t settled_at_{};
     bool have_baseline_{};
+};
+
+// Each refill stops the picture for a moment. A misread volume, or a game that keeps rebuilding one eye, must not make
+// that a habit: the fourth within a minute or the eleventh within half an hour switches the detector off.
+class RefillLimit {
+public:
+    bool allow(std::uint64_t now) noexcept {
+        const auto recent = [&](std::size_t back, std::uint64_t within) {
+            const auto at = times_[(next_ + times_.size() - back) % times_.size()];
+            return at != 0 && now - at < within;
+        };
+        if (recent(3, 60'000) || recent(10, 30 * 60'000)) return false;
+        times_[next_] = now;
+        next_ = (next_ + 1) % times_.size();
+        return true;
+    }
+
+private:
+    std::array<std::uint64_t, 10> times_{}; // the last ten refills
+    std::size_t next_{};
 };
 
 } // namespace wuwa_clv

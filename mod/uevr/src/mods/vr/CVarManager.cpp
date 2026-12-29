@@ -23,9 +23,12 @@
 #include "utility/WuWaTestControl.hpp"
 #include "utility/WuWaClvRefresh.hpp"
 #include "utility/WuWaSceneCache.hpp"
+#include "utility/WuWaMirrorSwitch.hpp"
 #include "utility/WuWaTerrainLod.hpp"
+#include "utility/WuWaViewDetail.hpp"
 #include "utility/WuWaRunMarker.hpp"
 #include "utility/WuWaTreadmillApp.hpp"
+#include "utility/WuWaSettingsFile.hpp"
 
 #include <tracy/Tracy.hpp>
 
@@ -140,6 +143,10 @@ void CVarManager::on_pre_engine_tick(sdk::UGameEngine* engine, float delta) {
     if (wuwa_test::is_wuwa()) wuwa_clv::tick(VR::get()->get_wuwa_controls().refill_far_lighting());
     if (wuwa_test::is_wuwa()) wuwa_scene_cache::tick();
     if (wuwa_test::is_wuwa()) {
+        const auto& vr = VR::get();
+        wuwa_mirror_switch::tick(vr->corrects_wuwa_mirrors(), vr->get_wuwa_controls().character_screen_active());
+    }
+    if (wuwa_test::is_wuwa()) {
         auto& controls = VR::get()->get_wuwa_controls();
         wuwa_treadmill::poll();
         wuwa_run::tick(Framework::get_persistent_dir(), controls.automatic_runs(), [](double& x, double& y, double& z) {
@@ -173,6 +180,29 @@ void CVarManager::on_pre_engine_tick(sdk::UGameEngine* engine, float delta) {
             wuwa_projection_test::lease.status(GetTickCount64()).active;
         wuwa_rim::tick(vr->get_wuwa_controls().suppress_npc_rim(), eligible, conflict);
         wuwa_terrain_lod::tick(vr->get_wuwa_controls().full_terrain_detail(), eligible, conflict);
+        const auto frozen = [this](const wchar_t* name) {
+            return std::any_of(m_all_cvars.begin(), m_all_cvars.end(), [name](const auto& cvar) {
+                return cvar->get_name() == name && cvar->is_frozen();
+            });
+        };
+        wuwa_view_detail::distance.tick(vr->get_wuwa_controls().flat_detail_distance(),
+            eligible && !frozen(wuwa_view_detail::distance.wname), conflict, [&](float game) -> std::optional<float> {
+                float p00{}, p11{};
+                {
+                    std::shared_lock lock{runtime->pose_mtx}; // OpenXR::update_matrices writes them under this one.
+                    for (const auto& eye : runtime->projections) {
+                        p00 = (std::max)(p00, std::abs(eye[0][0])); p11 = (std::max)(p11, std::abs(eye[1][1]));
+                    }
+                }
+                const auto ratio = wuwa_view_detail::size_ratio(p00, p11);
+                return ratio ? std::optional<float>{game * *ratio} : std::nullopt;
+            });
+        // The screens too: they render the same two views, or one view through the same renderer.
+        const bool own_history = runtime != nullptr && runtime->ready() && vr->is_hmd_active() &&
+            !vr->is_stereo_emulation_enabled() && vr->is_native_stereo_fix_enabled();
+        wuwa_view_detail::hidden_check.tick(vr->get_wuwa_controls().steady_objects(),
+            own_history && !frozen(wuwa_view_detail::hidden_check.wname), conflict,
+            [](float) -> std::optional<float> { return 1.f; });
     }
 
     wuwa_test::process_test_request(Framework::get_persistent_dir(), [this](const wchar_t* name) {
@@ -215,9 +245,9 @@ void CVarManager::on_pre_engine_tick(sdk::UGameEngine* engine, float delta) {
         nlohmann::json options = nlohmann::json::object();
         for (const auto name : {"VR_WuWaForwardWindowFocus", "VR_WuWaGamepadPassthrough", "VR_WuWaGamepadSlot",
                 "VR_WuWaFocusedMotionInput", "VR_ControllersAllowed", "VR_FocusOnGamepadReconnect",
-                "VR_WuWaLguiRedirect", "VR_WuWaLguiMenuRedirect", "VR_WuWaUiWindowSize", "VR_WuWaUiStoryWindowSize", "VR_WuWaUiCharacterTall", "VR_WuWaNativeFrameTiming", "VR_WuWaWorldLabelsStereo",
+                "VR_WuWaLguiRedirect", "VR_WuWaLguiMenuRedirect", "VR_WuWaUiWindowSize", "VR_WuWaUiStoryWindowSize", "VR_WuWaUiCharacterTall", "VR_WuWaNativeFrameTiming", "VR_WuWaScreenWait", "VR_WuWaScreenNextFrame", "VR_WuWaWorldLabelsStereo",
                 "VR_WuWaDioramaScale", "VR_WuWaDioramaForwardOffset", "VR_WuWaDioramaRightOffset", "VR_WuWaDioramaUpOffset",
-                "VR_WuWaPlanarEyeParameters", "VR_WuWaStereoTranslucency",
+                "VR_WuWaPlanarEyeParameters", "VR_WuWaGodRayFix", "WuWaStereo_FlatDetailDistance", "WuWaStereo_SteadyObjects", "VR_WuWaStereoTranslucency",
                 "VR_WuWaHideKuroReflections", "VR_WuWaStereoBasePose", "WuWaStereo_SuppressNpcRim", "WuWaStereo_FullTerrainDetail", "WuWaStereo_HideCutsceneBars",
                 "VR_RenderingMethod", "VR_ExtremeCompatibilityMode",
                 "VR_NativeStereoFix", "VR_HorizontalProjectionOverride", "VR_VerticalProjectionOverride",
@@ -238,7 +268,7 @@ void CVarManager::on_pre_engine_tick(sdk::UGameEngine* engine, float delta) {
                 "WuWaControls_FreeCollision", "WuWaControls_CollisionComplex", "WuWaControls_CollisionRadius",
                 "WuWaControls_LevelFirstPerson", "WuWaControls_PinCard", "WuWaControls_CardWidth",
                 "WuWaControls_CardBelow", "WuWaControls_CardDistance", "WuWaControls_ViewHints",
-                "WuWaStereo_AmbientOcclusion", "WuWaRun_Auto", "VR_WuWaVRControllerSlot", "VR_WuWaVRControllerStyle"}) {
+                "WuWaStereo_AmbientOcclusion", "WuWaControls_PadMap", "WuWaRun_Auto", "VR_WuWaVRControllerSlot", "VR_WuWaVRControllerStyle"}) {
             if (const auto value = VR::get()->get_value(name)) options[name] = value->get();
         }
         return options;
@@ -293,6 +323,7 @@ void CVarManager::on_draw_ui() {
                 cvar->unfreeze();
             }
 
+            wuwa_settings_file::finish(); // a save still waiting would bring the file back
             const auto cvars_txt = Framework::get_persistent_dir(cvars_standard_txt_name.data());
 
             try {
@@ -603,7 +634,7 @@ void CVarManager::CVar::load_internal(const std::string& filename, bool set_defa
         return;
     }
 
-    auto cfg = utility::Config{cvars_txt.string()};
+    const auto cfg = wuwa_settings_file::open<utility::Config>(cvars_txt, wuwa_settings_file::Backup::ignore, 1); // read once per CVar: no waiting
     auto value = cfg.get(get_key_name());
 
     if (!value) {
@@ -641,7 +672,7 @@ void CVarManager::CVar::save_internal(const std::string& filename) try {
 
     const auto cvars_txt = Framework::get_persistent_dir(filename);
 
-    auto cfg = utility::Config{cvars_txt.string()};
+    utility::Config cfg{};
 
     switch (m_type) {
     case Type::BOOL:
@@ -653,7 +684,10 @@ void CVarManager::CVar::save_internal(const std::string& filename) try {
         break;
     };
 
-    cfg.save(cvars_txt.string());
+    // Called once per slider step from the menu's drawing code: never write the file here.
+    wuwa_settings_file::save_later(cvars_txt, cfg.get_key_values(), wuwa_settings_file::Backup::ignore, {}, [filename](bool saved) {
+        if (!saved) spdlog::error("[CVarManager] {} not saved: the old file is unchanged", filename);
+    });
     m_frozen = true;
 } catch (const std::exception& e) {
     spdlog::error("Failed to save {}: {}", filename, e.what());

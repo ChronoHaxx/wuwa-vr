@@ -9,6 +9,7 @@
 #include "utility/WuWaMouseRearm.hpp"
 #include "utility/WuWaMotionTrace.hpp"
 #include "utility/WuWaControlRecovery.hpp"
+#include "utility/WuWaShippedDefaults.hpp"
 #include "utility/WuWaPrivacy.hpp"
 #include "utility/WuWaVideoBridge.hpp"
 #include "utility/WuWaMenuSignals.hpp"
@@ -17,6 +18,7 @@
 #include "utility/WuWaNearClip.hpp"
 #include "utility/WuWaPlayStationHid.hpp"
 #include "utility/WuWaShortcutSheet.hpp"
+#include "utility/WuWaShortcutKeys.hpp"
 #include "utility/WuWaCursorClip.hpp"
 #include "utility/WuWaKeyboard.hpp"
 
@@ -41,6 +43,8 @@ public:
     std::string run_status() const;
     bool suppress_npc_rim() const { return m_suppress_npc_rim.requested.load(); }
     bool full_terrain_detail() const { return m_terrain_detail->value(); }
+    bool flat_detail_distance() const { return m_flat_detail_distance->value(); }
+    bool steady_objects() const { return m_steady_objects->value(); }
     bool steady_desktop_view() const { return m_steady_desktop->value(); }
     float steady_desktop_seconds() const { return m_steady_desktop_seconds->value(); }
     bool desktop_hud_as_headset() const { return m_desktop_hud->value() == 0; }
@@ -49,6 +53,7 @@ public:
     std::string_view get_name() const override { return "WuWaControls"; }
     void on_draw_ui() override;
     void on_config_load(const utility::Config& cfg, bool set_defaults) override;
+    void on_config_save(utility::Config& cfg) override;
     void on_draw_first_person();
     void on_draw_language();
     void on_draw_recovery();
@@ -62,7 +67,10 @@ public:
     static wuwa_pose_pair::Pose sample_recorded_pose(const Rotator<float>* rotation, const Vector3f* position, bool doubles) noexcept;
     void record_pose_pair(const wuwa_pose_pair::Pair& pair) noexcept;
     nlohmann::json diagnostic_status();
-    std::array<wuwa_privacy::Rect, 2> privacy_rectangles(int32_t width, int32_t height) const;
+    // Lists the game's player ID texts for wuwa_uid_hide.lua (game thread, before each picture is drawn).
+    void find_player_ids();
+    // Playing with "Hide player IDs" on, and for five seconds nothing confirmed that the ID is hidden.
+    bool player_id_unconfirmed() const;
     bool floor_visible() const;
     // For the VR menu's Test page (UI thread): the launcher recorder's state
     // ("offline", "unavailable", "waiting" or its own state), and start / stop
@@ -72,12 +80,11 @@ public:
     // First person is placing the camera now (any thread; the camera script reports it).
     bool first_person_camera() const { return m_first_person_camera.on.load(std::memory_order_relaxed); }
     // The microphones the launcher lists, for the Record page's choice (UI thread).
+    const wuwa_shipped::Values& shipped_settings() const { return m_shipped; }
     std::vector<wuwa_video::Microphone> menu_microphones() const { return m_video.microphones(); }
     // When the menu last asked the recorder to stop (GetTickCount64 ms, 0 never): a recording that ends
     // otherwise gets a note in the headset.
     uint64_t recording_stop_requested_ms() const { return m_recording_stop_asked.load(std::memory_order_relaxed); }
-    // Privacy boxes: 0 off, 1 while the launcher records, 2 always.
-    int privacy_mode() const { return m_privacy->value(); }
     bool recording_live() const { return m_recording_live.load(std::memory_order_relaxed); }
     bool menu_warning_active() const;
     bool fresh_menu_cursor() const;
@@ -91,7 +98,8 @@ public:
     void draw_passive_overlay();
     Matrix4x4f floor_transform() const;
     float floor_width() const;
-    static bool game_focused();
+    static bool game_focused(); // The game is the window in front: needed for keys and the mouse.
+    static bool pad_focused();  // The pad is the game's: also in the background while the headset shows it.
     bool auto_cinema_active() const;
     wuwa_auto_cinema::Presentation auto_cinema_presentation() const;
     void advance_auto_cinema(bool runtime_ready, bool story_ready, bool character_ready);
@@ -183,7 +191,7 @@ private:
       m_camera_detect{*this, 9, "WuWaControls_CameraDetect"};
     struct FocusValue : ModToggle {
         FocusValue() : ModToggle{"WuWaControls_Focused", false} {}
-        std::string get() const override { return game_focused() ? "true" : "false"; }
+        std::string get() const override { return pad_focused() ? "true" : "false"; }
         void set(const std::string&) override {}
         void config_load(const utility::Config&, bool) override {}
         void config_save(utility::Config&) override {}
@@ -437,6 +445,8 @@ private:
     // player keeps the holes for stone steps and ledges; the screens keep the game's value.
     // Why and evidence: utility/WuWaTerrainLodPolicy.hpp (18 Oct 2026).
     const ModToggle::Ptr m_terrain_detail{ModToggle::create("WuWaStereo_FullTerrainDetail", true)};
+    const ModToggle::Ptr m_flat_detail_distance{ModToggle::create("WuWaStereo_FlatDetailDistance", true)};
+    const ModToggle::Ptr m_steady_objects{ModToggle::create("WuWaStereo_SteadyObjects", true)};
     // Full VR: the game's cutscene letterbox bars (Graphics > Cutscene Mode on letterbox) are two
     // textures in UiView_BlackFadeScreen_Prefab; wuwa_cutscene_bars.lua sets their alpha to 0 while
     // they are letterbox-sized. The screens keep the game's bars. Evidence: 18 Oct 2026 (Steam copy).
@@ -459,6 +469,9 @@ private:
     } m_suppress_npc_rim;
     const ModToggle::Ptr m_recenter_position{ModToggle::create("WuWaControls_RecenterPosition", true)};
     const ModCombo::Ptr m_camera{ModCombo::create("WuWaControls_CameraMode", {"Game camera", "Fixed third person", "Freecam", "First person"}, 0)};
+    // The last camera that was not the freecam. Settings are saved as they change, and a game that starts in the freecam
+    // looks broken: the character does not move. So the freecam is saved as the camera it was entered from.
+    int32_t m_camera_before_free{};
     const ModCombo::Ptr m_mesh{ModCombo::create("WuWaControls_MeshMode", {"Keep entire character visible", "Hide body in first person", "Hide head bones; keep body", "Hide body; keep original shadows", "Hide head bones; full shadow copy"}, 4)};
     const ModToggle::Ptr m_mouse{ModToggle::create("WuWaControls_MouseAssist", true)};
     const ModToggle::Ptr m_auto_mouse{ModToggle::create("WuWaControls_AutoMouseMenus", false)};
@@ -485,9 +498,11 @@ private:
     const ModSlider::Ptr m_collision_radius{ModSlider::create("WuWaControls_CollisionRadius",1.0f,50.0f,10.0f)};
     const ModSlider::Ptr m_fp_forward{ModSlider::create("WuWaControls_FirstForward", -100.0f, 100.0f, 5.0f)};
     const ModSlider::Ptr m_fp_right{ModSlider::create("WuWaControls_FirstRight", -100.0f, 100.0f, 0.0f)};
-    const ModSlider::Ptr m_fp_up{ModSlider::create("WuWaControls_FirstUp", -100.0f, 100.0f, 0.0f)};
+    const ModSlider::Ptr m_fp_up{ModSlider::create("WuWaControls_FirstUp", -100.0f, 100.0f, 9.0f)};
     const ModToggle::Ptr m_fp_animation{ModToggle::create("WuWaControls_FollowHeadAnimation", false)};
     const ModCombo::Ptr m_fp_motion{ModCombo::create("WuWaControls_FirstMotion", {"Custom / saved behavior", "Comfort: stable height, level horizon", "Animated position + stick pitch", "Full animation rotation (experimental)"}, 0)};
+    // The motion L3 + D-pad Down goes back to from full animation (the camera script writes it), also after a restart.
+    const ModInt32::Ptr m_fp_motion_before{ModInt32::create("WuWaControls_FirstMotionBefore", 2)};
     const ModCombo::Ptr m_fp_look{ModCombo::create("WuWaControls_FullFollowLook", {"Exact animation (stick does not steer view)", "Right-stick pitch; animated yaw and roll", "Use game view while either stick moves"}, 2)};
     const ModToggle::Ptr m_fp_smooth{ModToggle::create("WuWaControls_SmoothFullFollow",true)};
     const ModSlider::Ptr m_fp_blend_time{ModSlider::create("WuWaControls_FullFollowBlendTime",0.05f,0.75f,0.2f)};
@@ -521,6 +536,22 @@ private:
     // and the mouse flying the freecam; and its mouse look speed (1 = 0.05 degrees per mouse count, about
     // 40 degrees per inch at 800 dpi; a first guess, to be felt in the headset).
     const ModCombo::Ptr m_kb_vr_key{ModCombo::create("WuWaControls_KeyboardVrKey", {"Off", "Key left of 1", "Right Ctrl"}, 1)};
+    // Which button or key each shortcut has (4.0.2, utility/WuWaShortcutKeys.hpp), one setting each.
+    std::array<ModCombo::Ptr, wuwa_shortcut_keys::pad.size()> m_pad_places{};
+    std::array<ModCombo::Ptr, wuwa_shortcut_keys::keyboard.size()> m_key_places{};
+    wuwa_shortcut_keys::Swapper<wuwa_shortcut_keys::pad.size()> m_pad_swapper{
+        wuwa_shortcut_keys::standard(wuwa_shortcut_keys::pad), static_cast<int>(wuwa_shortcut_keys::buttons.size())};
+    wuwa_shortcut_keys::Swapper<wuwa_shortcut_keys::keyboard.size()> m_key_swapper{
+        wuwa_shortcut_keys::standard(wuwa_shortcut_keys::keyboard), static_cast<int>(wuwa_shortcut_keys::keys.size())};
+    void settle_shortcuts();
+    // For the camera script: which button each controller shortcut is on, "" as shipped.
+    struct PadMapValue : ModString {
+        PadMapValue() : ModString{"WuWaControls_PadMap", ""} {}
+        std::string get() const override { return wuwa_shortcut_keys::for_script(wuwa_shortcut_keys::in_use()); }
+        void set(const std::string&) override {}
+        void config_load(const utility::Config&, bool) override {}
+        void config_save(utility::Config&) override {}
+    } m_pad_map;
     const ModToggle::Ptr m_kb_flight{ModToggle::create("WuWaControls_KeyboardFlight", true)};
     const ModSlider::Ptr m_free_mouse{ModSlider::create("WuWaControls_FreeMouse", 0.1f, 5.0f, 1.0f)};
     // Keyboard players' own first-launch tips (hold the VR key...), counted apart from the controller tips.
@@ -598,57 +629,46 @@ private:
     bool playing_in_headset() const;
     // Privacy is deliberately outside the control-reset allowlist. Resetting
     // camera/input settings must not accidentally reveal a creator's ID.
-    // The boxes are approximate and can cover useful HUD, so by default they
-    // show only while the launcher records (test 3d, Oct 2026). A profile that
-    // had the old WuWaPrivacy_Enabled on keeps covering always (see on_config_load).
+    // 0 shows the player ID; 1 and 2 keep the game from drawing it, at any time (utility/WuWaPrivacy.hpp). Until 4.0.0
+    // they said when black boxes showed: while the launcher records, or always. Both stay, so an older version reads the
+    // file as before.
     const ModCombo::Ptr m_privacy{ModCombo::create("WuWaPrivacy_Mode",{"Off","While recording","Always"},1)};
     // Set on the UI thread from the launcher's status, read by the render thread.
     std::atomic<bool> m_recording_live{false};
-    // When the launcher last confirmed a recording (GetTickCount64). An unreadable or stale status keeps the
-    // boxes for a while after it: the recorder runs on while the launcher lags (refresh_recording_live).
+    // When the launcher last confirmed a recording (GetTickCount64). An unreadable or stale status still counts as
+    // recording for a while after it: the recorder runs on while the launcher lags (refresh_recording_live).
     std::atomic<uint64_t> m_recording_live_seen{0};
     std::atomic<uint64_t> m_recording_stop_asked{0};
     void refresh_recording_live();
-    // Transient reports from wuwa_uid_hide.lua (1.2.8): "1" while an ID text stays at alpha 0, "0" when the script
-    // had to hide it again, lost it or stopped. Never saved, so a new session starts with the boxes.
-    struct SourceHideReport : ModString {
-        wuwa_privacy::SourceHide& target;
-        SourceHideReport(const char* key, wuwa_privacy::SourceHide& t) : ModString{key, ""}, target{t} {}
-        std::string get() const override { return {}; }
-        void set(const std::string& value) override { target.report(value == "1", GetTickCount64()); }
-        void config_load(const utility::Config&, bool) override {}
-        void config_save(utility::Config&) override {}
-    };
-    SourceHideReport m_uid_hidden{"WuWaPrivacy_UidHidden", wuwa_privacy::uid_text};
-    SourceHideReport m_profile_id_hidden{"WuWaPrivacy_ProfileIdHidden", wuwa_privacy::profile_id_text};
-    // Read by the script: "1" while a game menu is detected, so it searches for the profile ID row only then.
-    struct MenuShown : ModString {
-        const WuWaControlsComponent& owner;
-        explicit MenuShown(const WuWaControlsComponent& o) : ModString{"WuWaPrivacy_MenuShown", "0"}, owner{o} {}
-        std::string get() const override {
-            return wuwa_menu::detected(GetTickCount64(), owner.fresh_menu_cursor()) ? "1" : "0";
-        }
+    // Between the finder and wuwa_uid_hide.lua, never saved: the list of texts to hide, the game's text class from the
+    // script, and its word that the ID stays hidden.
+    struct IdTexts : ModString {
+        IdTexts() : ModString{"WuWaPrivacy_Texts", ""} {}
+        mutable std::mutex mutex;
+        std::string list;
+        void publish(std::string value) { std::scoped_lock lock{mutex}; list = std::move(value); }
+        std::string get() const override { std::scoped_lock lock{mutex}; return list; }
         void set(const std::string&) override {}
         void config_load(const utility::Config&, bool) override {}
         void config_save(utility::Config&) override {}
-    } m_menu_shown{*this};
+    } m_id_texts;
+    struct IdTextClass : ModString {
+        IdTextClass() : ModString{"WuWaPrivacy_TextClass", ""} {}
+        std::string get() const override { return {}; }
+        void set(const std::string& address) override;
+        void config_load(const utility::Config&, bool) override {}
+        void config_save(utility::Config&) override {}
+    } m_id_text_class;
+    struct IdHidden : ModString {
+        IdHidden() : ModString{"WuWaPrivacy_Hidden", ""} {}
+        wuwa_privacy::Confirmed confirmed;
+        std::string get() const override { return {}; }
+        void set(const std::string& value) override { confirmed.report(value == "1", GetTickCount64()); }
+        void config_load(const utility::Config&, bool) override {}
+        void config_save(utility::Config&) override {}
+    } m_id_hidden;
+    // The places outside the HUD: ESC menu, profile, friends list, shop, photo mode.
     const ModToggle::Ptr m_privacy_profile{ModToggle::create("WuWaPrivacy_ProfileID",true)};
-    const ModCombo::Ptr m_privacy_profile_scope{ModCombo::create("WuWaPrivacy_ProfileScope", {"ESC / overlay menus (detected)", "All detected menus", "Always (manual mask)"},0)};
-    const ModSlider::Ptr m_uid_left{ModSlider::create("WuWaPrivacy_UIDLeft",0.0f,1.0f,0.78f)};
-    const ModSlider::Ptr m_uid_top{ModSlider::create("WuWaPrivacy_UIDTop",0.0f,1.0f,0.945f)};
-    const ModSlider::Ptr m_uid_right{ModSlider::create("WuWaPrivacy_UIDRight",0.0f,1.0f,1.0f)};
-    const ModSlider::Ptr m_uid_bottom{ModSlider::create("WuWaPrivacy_UIDBottom",0.0f,1.0f,1.0f)};
-    const ModSlider::Ptr m_id_left{ModSlider::create("WuWaPrivacy_ProfileLeft",0.0f,1.0f,0.17f)};
-    const ModSlider::Ptr m_id_top{ModSlider::create("WuWaPrivacy_ProfileTop",0.0f,1.0f,0.17f)};
-    const ModSlider::Ptr m_id_right{ModSlider::create("WuWaPrivacy_ProfileRight",0.0f,1.0f,0.39f)};
-    const ModSlider::Ptr m_id_bottom{ModSlider::create("WuWaPrivacy_ProfileBottom",0.0f,1.0f,0.215f)};
-    // The profile ID row in the 16:9 UI layout, where the ESC terminal is laid out on the window's shape and the
-    // row sits lower (36-39% down, 23-37% across, measured on the 17 Oct smoke screenshots; the taller layout's
-    // box above missed it, owner 17 Oct). The bottom-right UID box fits both layouts.
-    const ModSlider::Ptr m_id169_left{ModSlider::create("WuWaPrivacy_Profile169Left",0.0f,1.0f,0.205f)};
-    const ModSlider::Ptr m_id169_top{ModSlider::create("WuWaPrivacy_Profile169Top",0.0f,1.0f,0.34f)};
-    const ModSlider::Ptr m_id169_right{ModSlider::create("WuWaPrivacy_Profile169Right",0.0f,1.0f,0.395f)};
-    const ModSlider::Ptr m_id169_bottom{ModSlider::create("WuWaPrivacy_Profile169Bottom",0.0f,1.0f,0.41f)};
 
     struct MouseState { bool active{}, utility{}; int buttons{}, x{}, y{}; };
     std::atomic<uint64_t> m_pad_used_ms{}; // the camera script last reported a pressed button or moved stick
@@ -664,6 +684,7 @@ private:
     int m_previous_buttons{};
     float m_mouse_x{}, m_mouse_y{}, m_scroll{};
     wuwa_controls::Recovery m_recovery;
+    wuwa_shipped::Values m_shipped; // the package's own settings, read once with the first config
     struct RecordedView {
         int32_t index{-1};
         std::array<double,3> position{}, rotation{};

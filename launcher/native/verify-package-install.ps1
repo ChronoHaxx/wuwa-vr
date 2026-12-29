@@ -18,8 +18,16 @@ $embedded = [WuWaVR.Manager.RepoClient]::BundledCatalog()
 $deserialize = [WuWaVR.Manager.Json].GetMethod('Read').MakeGenericMethod([WuWaVR.Manager.Catalog])
 $expected = $deserialize.Invoke($null, @([IO.File]::ReadAllText((Get-Item -LiteralPath $Catalog).FullName)))
 $expected.Validate()
-# Compare all fields, including any additional release entries.
-if (($embedded | ConvertTo-Json -Depth 8 -Compress) -ne ($expected | ConvertTo-Json -Depth 8 -Compress)) {
+# Compare all fields, including any additional release entries. The fields are put in order first: .NET does not promise
+# one, and Windows PowerShell lists the same type differently from one object to the next now and then (25 Dec 2026).
+function Get-Stable($value) {
+    if ($null -eq $value) { return 'null' }
+    if ($value -is [string] -or $value -is [ValueType]) { return ConvertTo-Json -InputObject $value -Compress }
+    if ($value -is [Collections.IEnumerable]) { return '[' + ((@($value) | ForEach-Object { Get-Stable $_ }) -join ',') + ']' }
+    $fields = $value.PSObject.Properties | Sort-Object Name | ForEach-Object { $_.Name + ':' + (Get-Stable $_.Value) }
+    return '{' + ($fields -join ',') + '}'
+}
+if ((Get-Stable $embedded) -cne (Get-Stable $expected)) {
     throw 'The compiled launcher catalog differs from the packaging catalog. Rebuild the launcher.'
 }
 $release = $embedded.releases[0]

@@ -70,7 +70,8 @@ struct State {
     std::atomic<uint32_t> sites{0x9f};
     // GetViewportSize (site 2) by caller, for the same test: calls per caller (the direct calls
     // below, then any other) and bit n lets caller n have the window size (VR_WuWaUiViewportCallers,
-    // never saved). Without site 2 the reflection is live but the layout breaks, so one caller is it.
+    // never saved). Without site 2 the reflection is live but the layout breaks. The caller that test 17e
+    // found (0xe0d938) is the script function our own wuwa_hud_refresh.lua calls: counted 25 Dec 2026.
     std::array<std::atomic<uint32_t>, 9> callers{};
     std::atomic<uint32_t> caller_mask{0x1ff};
     // The return addresses below in the running game build (set_live_returns; 0 = not found).

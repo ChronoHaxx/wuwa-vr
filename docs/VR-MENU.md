@@ -59,6 +59,7 @@ navigation. That keeps every input behaving the same:
 | Switch page | Click the tab | LB / RB (VR: grips) | Tab / Shift+Tab |
 | Back / close | Close button | B (VR: B or Y) | Esc |
 | Back to the setting's default | | X (Xbox, or VR controllers mode) | Delete / Backspace |
+| Pictures or the full text | Click Full text | View | I |
 
 **Sticks give one direction at a time.** A push counts only when it is well
 past centre and mostly along one axis (`StickReader`), so a slightly diagonal
@@ -94,19 +95,21 @@ with its unit), adding "X or Delete: back to the default." when the value
 differs and the laser is not in use. Rows that last only this launch (diorama,
 VR controllers, record video, treadmill run, what happened, Save changes for
 next time) read "This launch only: not saved." The `setting_*` helpers fill
-`default_text`, `is_default` and `reset` from the setting's own
+`default_text`, `is_default` and `reset` from the value the package ships
+(`wuwa-profile-defaults.txt`, `WuWaShippedDefaults.hpp`), or else the setting's own
 `default_value()` (UEVR's accessor returned a non-const reference to a const
 member and failed to compile once called; `mod/uevr/src/Mod.hpp` carries the
 const fix). Custom rows (view, camera, slot, language, menu place) show no
 default line.
 
-**Save changes for next time** (Menu page, this launch only, default on).
-UEVR saves `config.txt` whenever a menu opens or closes. Off,
-`Framework::save_config` writes nothing (`WuWaConfigSave.hpp`, logged "Not
-saving config.txt"), so settings can be tried freely and the next launch starts
-from the saved ones; the header shows a red NOT SAVING badge (REC takes its
-place while recording). Turning it back on saves the current settings at the
-next open or close.
+**Save changes for next time** (HUD page, More settings; this launch only, default on).
+Every changed setting is saved to `config.txt` within about two seconds, whatever
+changed it: this menu, a shortcut or a script (REFERENCE.md, "When a setting is
+saved"). Off, `Framework::save_config` writes nothing (`WuWaConfigSave.hpp`,
+logged "Not saving config.txt"), so settings can be tried freely and the next
+launch starts from the saved ones; the header shows a red NOT SAVING badge (REC
+takes its place while recording). What was changed before turning it off is saved
+first. Turning it back on saves the current settings.
 
 **The laser works for everyone.** While the menu is open and an OpenXR
 controller is tracked, the pointer and trigger drive the menu, whether or not
@@ -126,9 +129,72 @@ quad is placed in stage space (`UI_Framework_FollowView` off, the default).
 page edits the same settings objects as the classic menu, so the two always
 agree.
 
+**Layout rules (24 Dec 2026, unreleased).**
+
+- **Long pages have headings.** A heading line names each group. It lines up with the row labels, and the
+  list scrolls by whole rows, with a fade where it goes on.
+- **A dot before a label** means the setting differs from its default. The line under the help says the default,
+  and how to go back to it when there is room.
+- **Values carry their unit** (cm, m, s, degrees, x). The unit is translated with its number.
+- **Text never shrinks below** 16 to 22 of the design's pixels, by kind. A long option name takes two lines first.
+  Long button names on a Home tile take a second row (`draw_keys`).
+- **Line breaks follow the script** (`utility/WuWaTextLines.hpp`, test `dev/test_text_lines.cpp`): Chinese and
+  Japanese break between characters but never before a closing mark; Japanese prefers the start of a phrase;
+  Korean breaks at spaces. A number keeps its unit, "L3 + Y" stays together, and a paragraph never
+  ends in one short leftover word.
+- **Arabic:** each line is broken first, then put in display order from the right, also when it starts with a Latin
+  name. Vowel marks are left out, because ImGui draws them beside the letter. The menu itself is not mirrored.
+- **One name per option.** A help text calls another option by the name on its row, in every language.
+- **Checking it without a headset:** `python dev/imgui-preview/menu_rows.py rows.json` reads the real rows from
+  `WuWaVrMenuHost.cpp` and names any text missing from the catalogs. With `WUWA_PREVIEW_ROWS=rows.json` the preview
+  draws them all in one language and prints `CUT` for a text that does not fit. `WUWA_PREVIEW_CPU=1` keeps it off
+  the graphics card.
+
+**New rows (24 Dec 2026, unreleased).** The View page is now **Views** and its first row **View mode**.
+**Faster screens, one picture later** (`VR_WuWaScreenNextFrame`, off) is on the Views page; REFERENCE.md has why.
+**God ray correction** (`VR_WuWaGodRayFix`) is on the Graphics page. **Reflection correction** is there too, under
+More settings; its line says whether a mirror is being corrected where the player stands.
+
+**Pictures instead of text (4.0.0; planned as 4.0.1, as some comments in the code still say; owner, 28 Dec 2026).** "The amount of settings ... bit overwhelming but they are useful", and
+nobody reads a long text at the bottom. So:
+
+- **Pages:** Home, **Help**, Views (took in Graphics), Camera (took in Comfort), **HUD** (was Interface), Controls, Record. Each opens
+  with at most six rows; the rest wait behind More settings, with *Fixes: best left on* in one group.
+- **Help** asks "What's bothering you?". A tile opens a page of its own (`Page::parent`, not in the rail; Back goes to the tile) with
+  the few rows that help, best first. They are the same rows as on their own pages (`rows`, `find_row`), never copies of a setting.
+  Which seven troubles, and their order (29 Dec 2026): three lists made apart (our own reports in REFERENCE.md, public pages about UEVR
+  games, a newcomer's first hour), then two judges who did not see each other's choice. Both named the same seven. Someone who had never seen
+  the page found nine of twelve troubles at once; so *slow* and *blurry* now share a tile (Render resolution trades one for the other). *Crashes* have no setting, so they get one quiet line (`Page::note`).
+- **What I changed** lists every row that differs from its default as it was when the page was opened, so a row does not vanish while it
+  is being changed. *Put everything back* asks once more, keeps a copy of `config.txt` first (`Framework::keep_settings`,
+  `WuWaSettingsReset.hpp`) and can be undone there. Rows of another camera mode are not in the menu, so they are not on the list.
+- **The strip at the bottom** shows a short line, a line of status, shortcut or default, and one moving picture per option
+  (`Item::picture`, `utility/WuWaMenuPictures.cpp`): first, current and last for a list of more than four and for a slider, before and
+  after for an action. The short line is the first sentence of the help (`wuwa_text::first_sentence`), already translated, unless
+  `pictures_of` in the host gives a better one. **Full text** (View, I, or a click) shows the whole help with the 3D controller.
+- **The pictures** are drawn with ImGui polygons from one small scene of our own shapes: no files, no game pictures, any option, any
+  size. A setting with nothing to see keeps its text. `menu_rows.py` names a picture that is missing or not used.
+
+**Shortcuts on other buttons (4.0.0; planned as 4.0.2, as some comments in the code still say; owner, 29 Dec 2026).** "is there a simple way to set different keybinds for controller and kbm,
+maybe even outside the game". The rules are in `utility/WuWaShortcutKeys.hpp`, without ImGui or Windows (`dev/test_shortcut_keys.cpp`):
+
+- **What moves:** the nine L3 + button shortcuts and the fifteen VR key + key ones. **What stays:** L3 + R3 (nobody can lock themselves
+  out of the menu), Y / X and E / Q (pairs that are held), the double clicks and the LT + RT gestures (timed), and W A S D.
+- **One setting each**, a place in a fixed list (add at the end only, never reorder). Every shortcut always has a button of its own:
+  taking one that is in use swaps the two, whoever wrote the setting (this menu, UEVR's, a reset, the launcher, a hand-edited file).
+  Stepping through the list with left / right is one choice: the shortcuts passed on the way stay where they were.
+- **The controller script** still knows each shortcut by its shipped button. While L3 is held, `process_pad` hands it the moved buttons
+  under those names (`WuWaControls_PadMap`) and gives what it leaves for the game back under their own. With nothing moved that code does
+  not run. `dev/test_shortcut_remap.lua` plays the same random input moved and as shipped and wants the same result.
+- **The keyboard** has its table in `wuwa_keyboard::State::set_keys`. A key held while it changes stays kept from the game, but no longer counts.
+- **Everything that names a shortcut follows:** the cards, the menu's drawings, and texts with "L3 + A" or "VR key + H" in them, in every
+  language (`named`, applied in `wuwa_l10n::translate`; `mod_strings.py check` wants every translation to write them alike).
+- **Two pages** behind the Controls page (`shortcuts_page`). On the keyboard one, the key you press on a row is its new key.
+- **The launcher** has the same lists (`launcher/native/ControlsPage.cs`), built from these sources by `dev/launcher-controls.py`.
+
 ## Pages
 
-Tabs shrink to fit the header; the title hides when they need the room. A red
+(Up to 1.2.8. The section above has the pages from 4.0.0 on.) Tabs shrink to fit the header; the title hides when they need the room. A red
 REC badge with the elapsed time shows while recording.
 
 1. **Quick:** view (full VR, stereo screen, mono theatre), camera, **Show
@@ -182,7 +248,10 @@ REC badge with the elapsed time shows while recording.
 7. **Comfort:** decoupled pitch (and its HUD adjustment), smooth camera turns
    and tilt, walk by default, L3 + A also resets position.
 8. **Fixes:** matched far detail, **Full ground detail**
-   (`WuWaStereo_FullTerrainDetail`, from 1.2.5), **Hide cutscene bars in full
+   (`WuWaStereo_FullTerrainDetail`, from 1.2.5), **Same detail distance as the
+   flat game** (`WuWaStereo_FlatDetailDistance`) and **Stop objects blinking on
+   walls** (`WuWaStereo_SteadyObjects`, both on, from test 33:
+   `WuWaViewDetail.hpp`), **Hide cutscene bars in full
    VR** (`WuWaStereo_HideCutsceneBars`, default on from test 21: with Cutscene
    Mode on letterbox the game draws the bars as two textures,
    `BlackTexture`/`BlackTexture1` in `UiView_BlackFadeScreen_Prefab`;
@@ -204,9 +273,9 @@ REC badge with the elapsed time shows while recording.
    stereo screen, with 3292 x 3292 px per eye at scale 1.0).
 9. **Record:** record video, the treadmill run and its line, then **Hide
    player IDs** directly below
-   (`WuWaPrivacy_Mode`: Off, While recording, Always; default While
-   recording, because the boxes are approximate and can cover useful HUD), the
-   profile-row option, recorder status, **Video style** (`WuWaRecording_Style`:
+   (`WuWaPrivacy_Mode`: 0 off, 1 or 2 on; on by default, at any time. Until
+   4.0.0 these chose when black boxes showed), **Hide player IDs in menus too**
+   under More settings (`WuWaPrivacy_ProfileID`), recorder status, **Video style** (`WuWaRecording_Style`:
    both eyes side by side; showcase, the left eye steadied and cropped to
    16:9; or, since 1.2.6, the left or right eye's whole view as one video,
    `left-eye.mp4` / `right-eye.mp4`, as wide as side by side, not steadied,
@@ -267,10 +336,11 @@ the behaviour below applies.
 The HUD page's **16:9 UI layout** switch turns this off for players who prefer
 1.2.2's taller layout (the Terminal fits on one page; the character screen's
 floor reflection keeps updating). With the 16:9 layout that reflection stops
-updating and can show the previous character until a layout refresh: test 17e
-traced it to one game caller of `GetViewportSize` (return RVA 0xe0d438), which
-also lays out the 16:9 UI, so giving it the eye size fixes the reflection but
-breaks the UI. So **Character screen in the taller layout**
+updating and can show the previous character until a layout refresh. Test 17e
+traced it to one caller of `GetViewportSize` (return RVA 0xe0d938), but that is the
+script function our own `wuwa_hud_refresh.lua` calls (25 Dec 2026), so the link is
+unknown; see "Reflections on the Resonators and team screens" in REFERENCE.md.
+**Character screen in the taller layout**
 (`VR_WuWaUiCharacterTall`, on by default, test 17g) uses the taller layout while
 the character screen is open. Its 3D scene is a streamed UI level
 (`UL_UIMap_Character`) about 1.5 km outside the world, and while the screen is
@@ -561,6 +631,10 @@ The game reads it at most once a second, and again whenever the file changes.
 
 Nothing is uploaded.
 
+**Progress:** `wuwa-steps\state.json` holds the step the plan is at, the answers so far, and for each setting a step
+changed the player's own value. After a crash or a quit the same plan (same `id`) goes on at that step; the results file
+notes it as `resumed_at` in its `plan_loaded` line.
+
 ```json
 {
   "version": 1,
@@ -590,7 +664,8 @@ Nothing is uploaded.
 - **`settings`:** maps UEVR config keys (as in `config.txt`, plus `WuWaDiorama_Enabled`) to values.
   - They apply while that step is current.
   - Anything a step changed goes back to its original value once no step needs it.
-  - The same happens when the plan finishes, is removed, or is replaced.
+  - The same happens when the plan finishes, is removed, or is replaced, also when that happened while the game was off.
+  - The value a step applies is only for a while: `config.txt` keeps the player's own (28 Dec 2026).
   - Unknown keys are ignored.
 - **Same `id`:** editing a plan without changing its `id` keeps the current step.
 - **Write atomically:** write a temporary file, then rename it.

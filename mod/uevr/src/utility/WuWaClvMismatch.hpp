@@ -3,7 +3,7 @@
 // Each eye's view state keeps its own CLV volume at ViewState+0x27a8 (the rebuild path forms
 // that address with `add rsi, 0x27a8` at 0x3eaf373). A game CLV refresh (r.CLV.TriggerRefresh,
 // which the game's own scripts can issue) is consumed by the first eye rendered, so only that
-// eye's volume replaces its cascade textures (+0xd0..+0x128); the other eye keeps stale far
+// eye's volume replaces its cascade textures (+0xd0..+0x120); the other eye keeps stale far
 // lighting, darker in the distance until something refills both. Measured on the simulator:
 // one game refresh changed all 11 texture pointers of the first eye and none of the second;
 // our refill changed both; a 60 s camera sweep changed neither (both centres moved together).
@@ -16,13 +16,14 @@
 #include "WuWaLguiProbe.hpp"
 #include "WuWaSelfPort.hpp"
 #include "WuWaRender38.hpp"
+#include "WuWaRender40.hpp"
 
 namespace wuwa_clv {
 inline constexpr uint32_t volume_offset_rva = 0x3eaf373;
 inline constexpr std::array<uint8_t, 7> volume_offset_code{0x48, 0x81, 0xc6, 0xa8, 0x27, 0x00, 0x00};
 inline constexpr uintptr_t view_state_offset = 8;        // FSceneView -> view state (constructor-proven)
-inline uintptr_t state_volume_offset = 0x27a8;            // 3.7; 3.8 0x27b8 (WuWaRender38.hpp); set before watching
-inline constexpr uintptr_t volume_textures_offset = 0xd0;
+inline uintptr_t state_volume_offset = 0x27a8;            // 3.7; 3.8 0x27b8, 4.0 0x27e8 (WuWaRender38/40.hpp); set before watching
+inline uintptr_t volume_textures_offset = 0xd0;           // 3.7 and 3.8; 4.0 0x110
 inline MismatchDetector mismatch_detector{};             // game thread
 
 // The volume and its texture pointers folded into one value; 0 when anything is unreadable. A slot that
@@ -31,30 +32,30 @@ inline MismatchDetector mismatch_detector{};             // game thread
 inline uint64_t volume_signature(uintptr_t state) {
     namespace checked = wuwa_lgui_probe::detail;
     uintptr_t volume{};
-    std::array<uint64_t, 11> textures{};
+    std::array<uint64_t, 12> slots{};
     if (!checked::read_field(state, state_volume_offset, volume) || volume == 0 || (volume & 7) != 0 ||
-        !checked::read_field(volume, volume_textures_offset, textures)) return 0;
-    uint64_t hash = 1469598103934665603ull ^ volume;
-    for (const auto texture : textures) {
-        if ((texture & 7) != 0 || (texture != 0 && texture < 0x10000)) return 0;
-        hash = (hash ^ texture) * 1099511628211ull;
-    }
-    return hash ? hash : 1;
+        !checked::read_field(volume, volume_textures_offset, slots)) return 0;
+    return volume_fold(volume, slots);
 }
 
 // The code that forms ViewState + volume offset, at its place in the running build.
 inline bool volume_offset_code_matches() {
     const auto& live = wuwa_self_port::live();
-    const auto& build = wuwa_self_port::build38();
-    if (build.family()) { // 3.8: the reviewed build, or another 3.8 build where the 3.8 self-port found the site
+    // 3.8 or 4.0: the reviewed build, or another build of that version where its self-port found the site.
+    const auto found = [&](std::optional<uint32_t> site, const auto& code) {
         namespace checked = wuwa_lgui_probe::detail;
-        std::array<uint8_t, wuwa_render_38::clv_code.size()> bytes{};
-        const auto site = build.at(wuwa_render_38::clv_site);
-        if (!site) return false;
-        const auto at = live.base + *site;
-        if (!checked::executable_site(at, bytes.size(), GetModuleHandleW(nullptr)) ||
-            !checked::guarded_copy(bytes.data(), reinterpret_cast<const void*>(at), bytes.size()) ||
-            bytes != wuwa_render_38::clv_code) return false;
+        std::remove_cvref_t<decltype(code)> bytes{};
+        return site && checked::executable_site(live.base + *site, bytes.size(), GetModuleHandleW(nullptr)) &&
+            checked::guarded_copy(bytes.data(), reinterpret_cast<const void*>(live.base + *site), bytes.size()) && bytes == code;
+    };
+    if (const auto& build = wuwa_self_port::build40(); build.family()) {
+        if (!found(build.at(wuwa_render_40::clv_site), wuwa_render_40::clv_code)) return false;
+        state_volume_offset = wuwa_render_40::clv_state_volume_offset;
+        volume_textures_offset = wuwa_render_40::clv_volume_textures_offset;
+        return true;
+    }
+    if (const auto& build = wuwa_self_port::build38(); build.family()) {
+        if (!found(build.at(wuwa_render_38::clv_site), wuwa_render_38::clv_code)) return false;
         state_volume_offset = wuwa_render_38::clv_state_volume_offset;
         return true;
     }

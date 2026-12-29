@@ -395,5 +395,41 @@ int main() {
             check(!reset.observe(pair, {0x30, 0x20}, {11, 2}), "re-baselined volume reported");
         check(!reset.observe(41, {0x30, 0x30}, {11, 12}), "shared view state was watched");
     }
+    {
+        // The render thread still writes the second eye while the game thread reads it: half in one pair, the rest later.
+        ++groups;
+        constexpr std::array<std::uint64_t, 2> states{0x10, 0x20};
+        for (int gap = 0; gap < 5; ++gap) {
+            MismatchDetector torn;
+            torn.observe(1, states, {1, 2});
+            check(!torn.observe(2, states, {3, 2}), "reported before the other eye had time");
+            check(!torn.observe(3, states, {3, 40}), "half a refill reported");
+            for (std::uint64_t pair = 4; pair < 40; ++pair)
+                check(!torn.observe(pair, states, {3, pair < 4u + gap ? 40u : 41u}), "the rest of a two-eye refill counted as a rebuild");
+            // And it still sees a real one afterwards.
+            std::optional<int> stale;
+            for (std::uint64_t pair = 40; pair < 60 && !stale; ++pair) stale = torn.observe(pair, states, {5, 41});
+            check(stale == 1, "a real one-eye rebuild after a refill was missed");
+        }
+        // Both change in one pair, torn as well.
+        MismatchDetector both;
+        both.observe(1, states, {1, 2});
+        check(!both.observe(2, states, {30, 40}), "both eyes at once reported");
+        for (std::uint64_t pair = 3; pair < 30; ++pair) check(!both.observe(pair, states, {31, 41}), "the rest of both reported");
+        for (std::uint64_t pair = 30; pair < 40; ++pair) check(!both.observe(pair, states, {31, 41}), "a quiet volume reported");
+    }
+    {
+        ++groups;
+        RefillLimit minute;
+        check(minute.allow(1'000) && minute.allow(5'000) && minute.allow(9'000), "three in a minute");
+        check(!minute.allow(60'999), "the fourth in a minute");
+        check(minute.allow(61'000), "a minute after the first");
+        RefillLimit steady; // one every 25 seconds
+        int refills = 0;
+        for (std::uint64_t now = 1'000; now < 30 * 60'000; now += 25'000) refills += steady.allow(now);
+        check(refills == 10, "a steady trigger is bounded in half an hour");
+        RefillLimit rare; // ten an hour, for three hours
+        for (int i = 0; i < 30; ++i) check(rare.allow(1'000 + i * 360'000ull), "a rare rebuild is always repaired");
+    }
     std::cout << "PASS " << checks << " checks in " << groups << " CLV scheduling groups\n";
 }

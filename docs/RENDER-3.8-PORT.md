@@ -69,8 +69,8 @@ carries the Views offset. Across both patterns, exactly one hit is required.
 
 Inside the volume, the compared header fields moved (`+0x29`/`+0x2a`/`+0x2c` became
 `+0x2c`/`+0x2d`/`+0x30`). The volume is still `0x2c8` bytes, and its destructor is
-unchanged. The destructor does not touch the cascade texture slots, so `+0xd0` is not
-proven by code.
+unchanged. The constructor `0x3be7cf0` proves the cascade texture slots at `+0xd0` (25 Dec
+2026; see "Far lighting" in `RENDER-4.0-PORT.md`).
 
 The acceptance test is the October measurement repeated in the simulator: a game
 CLV refresh must report a one-eye rebuild. As a guard, a slot that is not an

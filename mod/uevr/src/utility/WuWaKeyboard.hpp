@@ -20,7 +20,7 @@ enum class Action : uint8_t {
 constexpr int action_count = static_cast<int>(Action::count);
 
 // With the VR key held, by virtual-key code: the letter printed on the key, so the card's mnemonics
-// (R recenter, H HUD, F first person...) hold on any layout.
+// (R recenter, H HUD, F first person...) hold on any layout. As shipped; State::set_keys has the player's own.
 struct Binding { uint8_t vk; Action action; };
 inline constexpr Binding bindings[] = {
     {'1', Action::full_or_stereo}, {'2', Action::mono}, {'3', Action::portal}, {'4', Action::diorama},
@@ -74,6 +74,15 @@ enum class Owner : uint8_t { game, vr_key, chord, flight };
 
 class State {
 public:
+    State() noexcept { for (const auto& b : bindings) m_keys[static_cast<int>(b.action)] = b.vk; }
+    // The key of each action (4.0.2, utility/WuWaShortcutKeys.hpp). Keys held now stay the mod's until let go, but
+    // no longer count: which action they belong to may have changed.
+    void set_keys(const std::array<uint8_t, action_count>& keys) noexcept { m_keys = keys; m_chords = 0; }
+    Action action_of(uint8_t vk) const noexcept {
+        for (int i = 1; i < action_count; ++i) if (m_keys[i] == vk) return static_cast<Action>(i);
+        return Action::none;
+    }
+
     // A WM_KEYDOWN / WM_KEYUP (or the SYS forms). repeat: lParam bit 30 on a down (the key was already down).
     Result key(uint16_t id, uint8_t vk, bool down, bool repeat, const Context& c) noexcept {
         auto& owner = m_owner[id & 0x1ff];
@@ -93,7 +102,7 @@ public:
             return {true, Action::none};
         }
         if (m_vr && c.shortcuts) {
-            const auto action = action_for(vk);
+            const auto action = action_of(vk);
             if (action != Action::none || vk == up_vk || vk == down_vk) {
                 owner = Owner::chord; m_chords |= chord_bit(vk);
                 if (action != Action::none) ++m_presses[static_cast<int>(action)];
@@ -145,10 +154,10 @@ public:
     uint32_t generation() const noexcept { return m_generation; }
 
     static constexpr uint32_t up_bit = 1u << 30, down_bit = 1u << 31;
-    static uint32_t chord_bit(uint8_t vk) noexcept {
+    uint32_t chord_bit(uint8_t vk) const noexcept {
         if (vk == up_vk) return up_bit;
         if (vk == down_vk) return down_bit;
-        const auto a = action_for(vk);
+        const auto a = action_of(vk);
         return a == Action::none ? 0u : 1u << static_cast<int>(a);
     }
 
@@ -161,6 +170,7 @@ private:
         return bit;
     }
     std::array<Owner, 0x200> m_owner{};
+    std::array<uint8_t, action_count> m_keys{};
     bool m_vr{};
     uint32_t m_chords{};
     uint16_t m_flight{};

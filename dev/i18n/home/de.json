@@ -72,7 +72,7 @@
       "Bereit zum Spielen: In VR starten und Ohne VR spielen über den Zeilen Spiel, VR-Mod und Headset."
     ],
     "caption": "Echte Launcher-Ansichten, von der App auf Deutsch gerendert. Deine Pfade und deine Runtime sehen anders aus.",
-    "controls": "Im Spiel öffnet L3 + R3 das WuWa-VR-Menü. Die vollständigen UEVR-Einstellungen findest du dort auf der Seite Menu unter All settings (classic UEVR menu).",
+    "controls": "Im Spiel öffnet L3 + R3 das WuWa-VR-Menü. Die vollständigen UEVR-Einstellungen: HUD → Weitere Einstellungen → Alle Einstellungen (klassisches UEVR-Menü).",
     "guide": "Vollständige Anleitung zu Einrichtung, Updates und Fehlerbehebung",
     "names": [
       "Installieren",
@@ -122,7 +122,7 @@
     "hold": "L3 halten, dann drücken",
     "more": "Gesten",
     "names": "Tastennamen",
-    "psNote": "PlayStation-Unterstützung ist experimentell.",
+    "psNote": "PlayStation-Unterstützung ist experimentell. Ab Version 4.0.0 kannst du die meisten davon auf andere Tasten legen: im WuWa VR-Menü auf der Seite Steuerung oder im Launcher.",
     "freecam": "Bei aktiver freier Kamera",
     "mouse": "Bei aktivem HUD-/Mausmodus",
     "uevr": "Bei geöffnetem WuWa-VR-Menü",
@@ -132,6 +132,10 @@
   "faq": {
     "title": "Fragen",
     "items": [
+      [
+        "Läuft es mit Wuthering Waves {game}?",
+        "Ja: Version {app} ist für {game} gemacht. HUD, Menüs, Stereo-Leinwand und Mono-Kino wurden mit der Version aus dem offiziellen Kuro-Launcher im Headset gespielt. Die Steam-Version von {game} wurde noch nicht ausprobiert; sag uns gern, wie es läuft. Ein großes Spiel-Update kann die VR-Ansicht kaputt machen, bis ein neues WuWa VR erscheint. Nutze bis dahin „Ohne VR spielen“."
+      ],
       [
         "Welche Headsets funktionieren?",
         "WuWa VR nutzt OpenXR. Gespielt wurde es auf einer Bigscreen Beyond über SteamVR und auf einer Quest Pro über SteamVR und über Virtual Desktop, mit einem Xbox-Controller. Andere OpenXR-Headsets sollten ebenfalls funktionieren. Mit dem mitgelieferten Simulator kannst du es auf einem normalen Bildschirm ausprobieren."

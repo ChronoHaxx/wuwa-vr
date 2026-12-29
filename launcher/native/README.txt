@@ -1,12 +1,12 @@
-WUWA VR — 1.2.8 BETA / GAME 3.8
-Release: beta-1-2-8 | VR build: clients-uid-1-2-8
+WUWA VR — 4.0.0 BETA / GAME 4.0
+Release: beta-4-0-0 | VR build: game-4-0-0
 
 Run WuWa-VR-Setup.exe, then open WuWa VR from the Start menu.
 First VR installation needs internet; no separate Python install is needed.
 
 01 Game: choose your Steam or Kuro installation. For Steam, select
    Wuthering Waves.exe if browsing and sign into Steam first.
-02 WuWa VR: accept the account-risk notice and install 1.2.8 beta.
+02 WuWa VR: accept the account-risk notice and install 4.0.0 beta.
 03 Headset or simulator: start your headset software and select a valid
    OpenXR runtime, or explicitly choose Use bundled simulator.
    Select Launch in VR. Steam opens through Steam; for Kuro, press Play.
@@ -35,7 +35,7 @@ launcher workers requires explicit selection and confirmation. Game, Steam,
 headset/runtime and injector processes are excluded. Close launcher only does
 not claim that background work stopped. Developer tools holds recording.
 
-The owner played 1.2.0 to 1.2.6 in the headset (Valve Index controllers with a Bigscreen Beyond; a Meta Quest Pro with Virtual Desktop and a Reality Runner treadmill), and the 1.2.7 work on game 3.8 in the headset (SteamVR, Bigscreen Beyond, Kuro launcher copy). The 1.2.8 changes ran on the OpenXR simulator with the Kuro launcher copy of 3.8: the UID and the ESC profile ID are hidden in the game with no black box, and the HUD, menus and 3.8 fixes also pass through the path other 3.8 game clients take. They have not been played in the headset yet, and that path has not run on another client yet. The Steam copy had not downloaded 3.8 yet, so it is not checked on 3.8. The story camera tilt in ultimates and the VR setup questions have not been played through in the headset yet. Many dialogue close-ups still sit wider than the 2D shot.
+The owner played the test builds behind 4.0.0 on game 4.0 in the headset (SteamVR, Kuro launcher copy, UHD download): the HUD and menus, turning the camera on the stereo screen and in mono theatre, and windows and signs on walls. An earlier test build of 4.0.0 was checked in the headset on 28 Dec 2026 (SteamVR, Kuro launcher copy): switching between full VR and the screens, freecam, the floor mirror on the Resonators screen and a few minutes of ordinary play. The exact build in this release was then checked on 29 Dec 2026: it starts and plays, the player ID stays hidden in a recording, a replayed quest shows its whole text, and the VR menu shows its pictures. Moved shortcuts were tried in a simulator only. Saving a camera height you set with a shortcut was only checked by automatic tests. The 4.0 story quest and the new area have not been played in VR yet; if something looks wrong there, please report it without spoilers. Not seen working on 4.0 in the headset yet: god rays. The Steam copy of 4.0 and the smaller HD and SD downloads have not been run yet. Version 1.2.6 and earlier were also played on a Meta Quest Pro with Virtual Desktop. Many dialogue close-ups still sit wider than the 2D shot.
 
 The desktop launcher is MIT open source. Mod source changes are public;
 upstream and community components retain their own licences. Read LICENSE.txt
@@ -47,10 +47,10 @@ Not approved by Kuro Games. Do not disable security software.
 Website: https://chronohaxx.github.io/wuwa-vr/
 Source: https://github.com/ChronoHaxx/wuwa-vr
 
-鸣潮 VR — 1.2.8 测试版 / 游戏 3.8
+鸣潮 VR — 4.0.0 测试版 / 游戏 4.0
 
 运行安装程序后，从开始菜单打开 WuWa VR。首次安装 VR 包需要网络，无需另装 Python。
-01 选择 Steam 或库洛游戏；02 阅读风险提示并安装 1.2.8 beta；
+01 选择 Steam 或库洛游戏；02 阅读风险提示并安装 4.0.0 beta；
 03 启动头显软件并选择有效运行时，或明确选择内置模拟器，然后启动 VR。
 Steam 通过 Steam 启动；库洛用户还需在库洛启动器点击开始游戏。
 
@@ -70,7 +70,7 @@ L3 + R3 打开鸣潮 VR 菜单（激光、手柄或鼠标）；UEVR 完整设置
 注入器不在停止目标内。仅关闭启动器窗口不表示后台任务已停止。
 开发工具保存录像和高级诊断功能。
 
-开发者已在头显中（Valve Index 手柄配 Bigscreen Beyond；Meta Quest Pro 配 Virtual Desktop 和 Reality Runner 跑步机）试玩 1.2.0 至 1.2.6，并在游戏 3.8 上用头显（SteamVR，Bigscreen Beyond，库洛官方启动器版）试玩了 1.2.7 的内容。1.2.8 的改动在 OpenXR 模拟器中用库洛版 3.8 运行：UID 和 ESC 菜单中的个人资料 ID 在游戏内被隐藏，不再有黑框；其他 3.8 游戏客户端所走的路径上，HUD、菜单和 3.8 修复同样通过校验。这些改动尚未在头显中试玩，该路径也尚未在其他客户端上实际运行。Steam 版尚未下载 3.8，因此还未在 3.8 上检查。大招中的剧情镜头倾斜和 VR 设置问答尚未在头显中完整试玩。许多对话特写仍比 2D 镜头更远。
+开发者已在头显中（SteamVR，库洛官方启动器版，UHD 资源包）用游戏 4.0 试玩了 4.0.0 之前的测试版：HUD 和菜单、在立体屏幕和单目影院中转动镜头，以及墙面上的窗户和招牌。随后于 2026 年 12 月 28 日在头显中（SteamVR，库洛官方启动器版）检查了 4.0.0 较早的测试版：在完整 VR 与屏幕视图之间切换、自由镜头、共鸣者界面的地面倒影、几分钟的正常游玩。随后于 2026 年 12 月 29 日检查了本次发布的版本：可以正常启动和游玩，录制的视频中玩家 ID 保持隐藏，重温任务时文字完整显示，VR 菜单中的图片正常显示。更改后的快捷操作只在模拟器中试过。用快捷操作设置的镜头高度能否保存，只经过自动测试。4.0 的剧情任务和新区域尚未在 VR 中试玩；如发现问题，反馈时请不要剧透。尚未在头显中于 4.0 上确认：体积光。Steam 版 4.0 以及较小的 HD 和 SD 资源包尚未运行过。1.2.6 及更早版本也曾用 Meta Quest Pro 配 Virtual Desktop 试玩。许多对话特写仍比 2D 镜头更远。
 启动器采用 MIT 开源许可；模组改动源代码公开，上游组件保留各自许可。
 病毒扫描报告针对精确文件哈希，不保证安全或账号兼容性。
 非官方注入可能导致反作弊或账号限制，未经库洛批准。不要禁用安全软件。

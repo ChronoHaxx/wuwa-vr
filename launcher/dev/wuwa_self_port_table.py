@@ -241,8 +241,46 @@ def reviewed38_sites(src: Path) -> list:
     return out
 
 
-def build(img: port.Image, src: Path, reviewed38: bool = False):
-    sites = reviewed38_sites(src) if reviewed38 else [s for s in port.collect(src, img) if not in_comment(s)]
+REVIEWED40_RANGE = re.compile(r"\{\s*0x[0-9a-f]+\s*,\s*(?:0x)?[0-9a-f]+\s*,\s*0x[0-9a-f]{16}ULL\s*,\s*"
+                              r"0x([0-9a-f]+)\s*,\s*0x([0-9a-f]+)\s*,\s*0x([0-9a-f]{16})ULL\s*\}")
+
+
+def reviewed40_sites(src: Path) -> list:
+    """The live (4.0) side of the reviewed 4.0 tables, as reviewed38_sites does for 3.8: every range, the god-ray pass, the far-lighting site,
+    the execute slot of the menu vtable, and the two vtables that only code points at."""
+    out = []
+    for name, count in (("WuWaLgui40.hpp", 58), ("WuWaRender40.hpp", 18)):
+        path = src / "utility" / name
+        found = list(REVIEWED40_RANGE.finditer(path.read_text(encoding="utf-8")))
+        assert len(found) == count, f"{name}: {len(found)} ranges read, the table has {count}"
+        out += [port.Site(str(path), 0, m.start(), m.end(), int(m.group(1), 16), "hash_range",
+                          size=int(m.group(2), 16), old_hash=int(m.group(3), 16)) for m in found]
+    lgui = (src / "utility" / "WuWaLgui40.hpp").read_text(encoding="utf-8")
+    ray = (src / "utility" / "WuWaGodRay40.hpp").read_text(encoding="utf-8")
+    menu = re.search(r"menu_vtable = 0x([0-9a-f]+);", lgui)
+    vtables = re.findall(r"\{0x[0-9a-f]+, 0x([0-9a-f]+)\}, // (?:render graph|pooled) texture vtable", lgui)
+    ray_pass = re.search(r"pass = 0x([0-9a-f]+), size = 0x([0-9a-f]+)", ray)
+    ray_hash = re.search(r"hash = 0x([0-9a-f]{16})ULL", ray)
+    assert menu and len(vtables) == 2 and ray_pass and ray_hash, "WuWaLgui40.hpp / WuWaGodRay40.hpp changed shape"
+    out.append(port.Site("WuWaLgui40.hpp", 0, 0, 0, int(menu.group(1), 16) + 8, "rva"))
+    out += [port.Site("WuWaLgui40.hpp", 0, 0, 0, int(v, 16), "rva") for v in vtables]
+    out.append(port.Site("WuWaGodRay40.hpp", 0, 0, 0, int(ray_pass.group(1), 16), "hash_range",
+                         size=int(ray_pass.group(2), 16), old_hash=int(ray_hash.group(1), 16)))
+    render = (src / "utility" / "WuWaRender40.hpp").read_text(encoding="utf-8")
+    clv_site = re.search(r"clv_site = 0x([0-9a-f]+);", render)
+    clv_code = re.search(r"clv_code\{\s*([^}]*)\}", render)
+    assert clv_site and clv_code, "WuWaRender40.hpp changed shape"
+    code = bytes(int(b, 16) for b in re.findall(r"0x([0-9a-f]{2})", clv_code.group(1)))
+    out.append(port.Site("WuWaRender40.hpp", 0, 0, 0, int(clv_site.group(1), 16), "hash_range", size=len(code), old_hash=port.fnv(code)))
+    return out
+
+
+REVIEWED = {38: reviewed38_sites, 40: reviewed40_sites}
+TABLES = {38: "WuWaLgui38.hpp, WuWaRender38.hpp", 40: "WuWaLgui40.hpp, WuWaRender40.hpp, WuWaGodRay40.hpp"}
+
+
+def build(img: port.Image, src: Path, reviewed: int = 0):
+    sites = REVIEWED[reviewed](src) if reviewed else [s for s in port.collect(src, img) if not in_comment(s)]
     code_rvas, data_rvas, ranges = set(), set(), {}
     for s in sites:
         if s.kind in ("rva", "hash_range", "signature"):
@@ -415,8 +453,9 @@ struct Field { uint16_t offset; uint8_t length; };
 enum Kind : uint8_t { kind_code = 0, kind_refs = 1, kind_pointer = 2, kind_unresolved = 3 };
 constexpr uint16_t no_window = 0xffff;"""
     else:
-        prelude = ("// The fingerprints of the reviewed 3.8 tables' live code (WuWaLgui38.hpp, WuWaRender38.hpp), for\n"
-                   "// WuWaSelfPort.hpp to find that code in another 3.8 build (another client, a hotfix).\n"
+        version = int(namespace.rsplit("_", 1)[1])
+        prelude = (f"// The fingerprints of the reviewed {version // 10}.{version % 10} tables' live code ({TABLES[version]}), for\n"
+                   f"// WuWaSelfPort.hpp to find that code in another {version // 10}.{version % 10} build (another client, a hotfix).\n"
                    "#include <cstdint>\n#include \"WuWaSelfPortTable.hpp\"\n")
         types = """using wuwa_self_port_table::Window;
 using wuwa_self_port_table::Site;
@@ -465,15 +504,16 @@ def main() -> int:
     ap.add_argument("--image", type=Path, required=True, help="capture of the reference build")
     ap.add_argument("--src", type=Path, default=port.DEFAULT_SRC)
     ap.add_argument("--header", type=Path, help="write the C++ table here")
-    ap.add_argument("--reviewed38", action="store_true",
+    ap.add_argument("--reviewed38", action="store_const", const=38, dest="reviewed", default=0,
                     help="sites from the reviewed 3.8 tables' live side (--image is the 3.8 capture); "
                          "writes namespace wuwa_self_port_table_38")
+    ap.add_argument("--reviewed40", action="store_const", const=40, dest="reviewed", help="the same for 4.0")
     ap.add_argument("--report", type=Path, help="write the table and any simulation as JSON")
     ap.add_argument("--simulate", type=Path, help="match the table in this capture")
     ap.add_argument("--expect", type=Path, help="port report between --image and --simulate (either direction)")
     a = ap.parse_args()
     img = port.load(a.image)
-    sites, entries, ranges = build(img, a.src, a.reviewed38)
+    sites, entries, ranges = build(img, a.src, a.reviewed)
     kinds = Counter(e.kind for e in entries.values())
     twins = sum(1 for e in entries.values() if e.window and e.window.twins > 1)
     print(f"reference {img.timestamp:#x}: {len(entries)} sites {dict(kinds)}, {twins} twin windows, {len(ranges)} ranges")
@@ -487,7 +527,7 @@ def main() -> int:
                         for r, e in sorted(entries.items())}}
     if a.header:
         a.header.write_bytes(header(img, entries, ranges,
-                                    "wuwa_self_port_table_38" if a.reviewed38 else "wuwa_self_port_table").encode("utf-8"))
+                                    f"wuwa_self_port_table_{a.reviewed}" if a.reviewed else "wuwa_self_port_table").encode("utf-8"))
         print("wrote", a.header)
     failures = 0
     if a.simulate:

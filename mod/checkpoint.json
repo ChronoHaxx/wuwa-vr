@@ -1,37 +1,37 @@
 {
   "schema": 3,
-  "build": "clients-uid-1-2-8",
+  "build": "game-4-0-0",
   "privateCandidate": false,
-  "launcherVersion": "1.2.8",
+  "launcherVersion": "4.0.0",
   "uevrBase": "4ee5c6b6162dee2291fc75f9dfc57667f6d45a2d",
   "uesdkBase": "14478dfae61e8385e0e62116718925c4099b1d18",
-  "backendSha256": "d5e4d2f8f8e02012fe4fc050cde4fec3c81d478312321bb7bd2f0fa12822a942",
-  "frozenPatchSha256": "fb901f8d7f0c07a2c3b702b0451b0a1f1e81b6c310ba9af73e3953226f54a1ca",
-  "sourceReconstructedTree": "5170eefe1c484d78bb4e3aa781af65046ceee651",
-  "buildCompleted": "2026-11-17T15:19:26+0000",
+  "backendSha256": "e000411d17c8a334185775bd66240455a3ba92cf41636ad2d2bb2c580aff6f94",
+  "frozenPatchSha256": "168db54a6b30518d2d7262fc133e19ffaa585a39ed4eb841cbe051b4bd668f01",
+  "sourceReconstructedTree": "6a384dba5d80eda5bd910fd744665f43e9cd7d33",
+  "buildCompleted": "2026-12-29T16:54:11+0000",
   "package": {
     "file": "WuWa-VR-Launcher.zip",
-    "bytes": 53831874,
-    "sha256": "9c0a09687a8c86234db15aa96d2774c7082cfc9a8c7523579b5df8ddf302d92c",
+    "bytes": 54130848,
+    "sha256": "105e5e32f2890638ff8bf03ec2dc88341379aca90c554be2c69d337ef43fcf42",
     "public": true
   },
-  "liveAcceptance": "1.2.8 is Tests 25 and 26 on top of 1.2.7 (game 3.8). The owner played the 1.2.7 work on game 3.8 in the headset (Test 24; SteamVR, Bigscreen Beyond, Kuro launcher copy). Test 25 on the OpenXR simulator with the Kuro copy of 3.8 (12 Nov): the UID and the ESC profile ID row hidden at the source with no black box while hiding was confirmed, the box back for 2 s after an unconfirmed report. Test 26, this exact build, on the simulator with the Kuro copy of 3.8 (17 Nov): with wuwa-self-port-force.txt the reviewed build took the other-3.8-build path (69/69 sites, 68/68 ranges, HUD 30/30, menu 22/22, viewport 6/6 build=3.8-sibling, mono camera 5 and cinematic aspect 4 reviewed ranges, far lighting detector watching); without it, unchanged (reviewed-3.8). Offline: the 3.8 table on the 3.8 capture moved by 0x1000 maps every site and accepts every reviewed range; the 3.7 captures stay out (44/68). Not yet run on the player client PE 0x6ae17bd7. The launcher update fix can only be shown on the next update after 1.2.8. Steam copy: not on 3.8 yet (no game executable), not checked. Pending: headset check of the UID hiding, the player client, Steam copy on 3.8, PlayStation hardware and broad headset compatibility.",
+  "liveAcceptance": "4.0.0 is Tests 29 to 36 and 38 to 40 on top of 1.2.8, for game 4.0 (0x6b203acb). Headset, 23 Dec 2026 (SteamVR, Kuro launcher copy of 4.0): Test 29 HUD and menus, Test 30 no old picture when turning, Test 32 mono theatre, Test 33 windows on walls. Test 36: 28 Dec 2026, start pass, switch pass, freecam pass, mirror pass, play pass, faster skipped, godrays skipped. This exact backend and scripts (steam-20261229-1654): owner check in the headset 29 Dec 2026, start pass, id pass, replay pass, play pass, pictures pass, help pass, shortcut skipped, height skipped. Offline: the 4.0 tables on the 4.0 capture moved by 0x1000 map every site; not run on a second 4.0 client. The Steam copy of 4.0 is not tested.",
   "previousPublicRelease": {
-    "tag": "beta-1-2-7",
-    "backendSha256": "b856c94550f3addfa04707492c886986bd07a355810f94dfef3419c671cbf6e0"
+    "tag": "beta-1-2-8",
+    "backendSha256": "d5e4d2f8f8e02012fe4fc050cde4fec3c81d478312321bb7bd2f0fa12822a942"
   },
-  "sourceIdentity": "claude/1-2-8 at b87a935 (Test 26): Tests 25 and 26 on top of 1.2.7, for game 3.8 (0x6ae17e03 and other 3.8 builds): the UID and ESC profile ID hidden at the source (wuwa_uid_hide.lua alpha 0, steady reports drop the privacy boxes), the reviewed 3.8 tables on other 3.8 builds through the 3.8 self-port table (WuWaSelfPortTable38.hpp, build38()), the launcher leaving its install folder and noting failed app updates. See docs/launch-kit/CLIENTS-UID-1.2.8.md. 1.2.7 game 3.8 and VR menu, 1.2.6 recording voice, 1.2.5 story nudge, self-port, 1.2.4 port, 1.2.3 features, 1.2.2 fixes, Steam identity, AO, VR menu, DX12 handoff and graphics policy retained.",
+  "sourceIdentity": "claude/test-40 at 273611e (candidate-20261229-test40): Tests 29 to 36 and 38 to 40 on top of 1.2.8, for game 4.0 (0x6b203acb and other 4.0 builds through WuWaSelfPortTable40.hpp). See docs/launch-kit/GAME-4.0.0.md, docs/UI-4.0-PORT.md and docs/RENDER-4.0-PORT.md.",
   "injector": {
     "base": "95d7eee535dda4c59cfe812e4e7942ac05da5541",
     "sha256": "244104e019a1b6dd5bc63775a6407e56cde61fbb781130643941adc108170384",
     "buildCompleted": "2026-10-06T10:28:48.125316+00:00",
     "sourceOverlay": "mod/injector/GUI"
   },
-  "rendererBuild": "clients-uid-1-2-8",
+  "rendererBuild": "game-4-0-0",
   "previousRendererAcceptance": "Owner launched r2 on 2026-10-06. Saved-profile cleanup passed: the two repaired override files remained empty after startup. A single cached-only graphics query still timed out at 8 seconds; its matching response arrived after 8.989 seconds with 4 values, 34 uncached getters and 3 missing variables. Live-reader latency remains unaccepted; no retry or graphics/input changes. Headset appearance and performance acceptance remain pending.",
-  "releaseTag": "beta-1-2-8",
+  "releaseTag": "beta-4-0-0",
   "sdkPatchSha256": "3fde0cac206f631094d7931c346642ef470f8ca0e3b118b1047e24c8088e1bdc",
   "sdkReconstructedTree": "0ad1702a10fec58469ec88265fa7297365fffab6",
-  "launcherSha256": "83968e46e5a830ac72b5b2136d01d5d26b1682e3698cb1929ca551c5432b11eb",
-  "setupSha256": "bc0440f05c12e91ea98ef5f86daa4d3aeab1e1e500b00a488e11fa4b9b73a30f"
+  "launcherSha256": "7a5daf65e7cb5eec2c9a317f6ea967efe240d75dc905585abfb6f056495837f9",
+  "setupSha256": "2c1d8824676077ec13f65d9b18971d6e3a1cf3f18457bf0a5e53631d90e78c92"
 }

@@ -72,7 +72,7 @@
       "Prêt à jouer : Lancer en VR et Jouer sans VR au-dessus des lignes Jeu, Mod VR et Casque."
     ],
     "caption": "Écrans réels du launcher, générés par l'application en français. Vos chemins et votre runtime seront différents.",
-    "controls": "En jeu, L3 + R3 ouvre le menu WuWa VR. Les réglages complets d'UEVR se trouvent sur sa page Menu : All settings (classic UEVR menu).",
+    "controls": "En jeu, L3 + R3 ouvre le menu WuWa VR. Les réglages complets d'UEVR : HUD → Plus de réglages → Tous les réglages (menu UEVR classique).",
     "guide": "Guide complet d'installation, de mise à jour et de dépannage",
     "names": [
       "Installer",
@@ -122,7 +122,7 @@
     "hold": "Maintenez L3, puis appuyez",
     "more": "Gestes",
     "names": "Noms des boutons",
-    "psNote": "La prise en charge PlayStation est expérimentale.",
+    "psNote": "La prise en charge PlayStation est expérimentale. À partir de la version 4.0.0, vous pouvez mettre la plupart sur d'autres boutons : dans le menu WuWa VR, page Commandes, ou dans le lanceur.",
     "freecam": "Caméra libre active",
     "mouse": "Mode HUD / souris actif",
     "uevr": "Menu WuWa VR ouvert",
@@ -132,6 +132,10 @@
   "faq": {
     "title": "Questions",
     "items": [
+      [
+        "Est-ce que ça marche avec Wuthering Waves {game} ?",
+        "Oui : la version {app} est faite pour la {game}. Le HUD, les menus, l'écran stéréo et le cinéma mono ont été testés en jouant avec un casque sur la copie du launcher officiel de Kuro. La copie Steam de la {game} n'a pas encore été essayée : dites-nous ce que ça donne. Une grosse mise à jour du jeu peut casser la vue VR jusqu'à la sortie d'un nouveau WuWa VR ; en attendant, utilisez Jouer sans VR."
+      ],
       [
         "Quels casques fonctionnent ?",
         "WuWa VR utilise OpenXR. Il a été joué sur un Bigscreen Beyond via SteamVR, et sur un Quest Pro via SteamVR et via Virtual Desktop, avec une manette Xbox. Les autres casques OpenXR devraient aussi fonctionner. Le simulateur fourni permet de l'essayer sur un écran plat."

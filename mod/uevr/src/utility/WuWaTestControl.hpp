@@ -36,6 +36,7 @@
 #include "WuWaProjectionTest.hpp"
 #include "WuWaRimSuppression.hpp"
 #include "WuWaTerrainLod.hpp"
+#include "WuWaViewDetail.hpp"
 #include "WuWaConsoleReadPolicy.hpp"
 
 namespace wuwa_test {
@@ -460,6 +461,7 @@ inline Json test_status(const Json& camera, const Json& live_options) {
     status["projection_test"] = projection_test_status(GetTickCount64());
     status["rim_suppression"] = wuwa_rim::diagnostic_status();
     status["terrain_lod"] = wuwa_terrain_lod::diagnostic_status();
+    status["view_detail"] = wuwa_view_detail::diagnostic_status();
     status["lod_probe"] = wuwa_lod_probe::status();
     status["live_options"] = live_options;
     status["graphics_test_cvars"] = Json::array();

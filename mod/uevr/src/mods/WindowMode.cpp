@@ -10,6 +10,7 @@
 
 #include "VR.hpp"
 #include "../utility/WuWaLocalizedUI.hpp"
+#include "../utility/WuWaShortcutKeys.hpp"
 
 #pragma comment(lib, "d3dcompiler")
 
@@ -278,7 +279,8 @@ void WindowMode::on_draw_sidebar_entry(std::string_view entry) {
         request_recenter();
     }
     wuwa_ui::draw(*m_toggle_key, "Set portal toggle key");
-    wuwa_ui::TextWrapped("Default: F7. Xbox: hold L3, then squeeze LT. Release both before repeating. Portal size and curvature are preserved; enabling anchors it in front of you.");
+    if (wuwa_shortcut_keys::button_now(wuwa_shortcut_keys::in_use(), 4) == 4)
+        wuwa_ui::TextWrapped("Default: F7. Xbox: hold L3, then squeeze LT. Release both before repeating. Portal size and curvature are preserved; enabling anchors it in front of you.");
     ImGui::Separator();
     ImGui::TextDisabled("Ctrl+click a slider to type an exact value.");
     m_plane_width->draw("Window X Width (meters)");

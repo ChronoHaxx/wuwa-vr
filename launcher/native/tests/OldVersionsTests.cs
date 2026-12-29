@@ -81,6 +81,15 @@ public static class OldVersionsTests
         Check(OldVersions.Find(f.Store, new[] { runtimeManifest }).Empty, "a second run finds nothing");
         Check(OldVersions.Find(f.Store, null).Versions.Count == 0, "unreadable OpenXR registration keeps every version");
 
+        // A shipped file the player changed is theirs too (28 Dec 2026): it stays, and the result says so.
+        var h = new Fixture(root);
+        string script = Path.Combine(h.Folder("old-one"), "app", "runtime", "Wuthering Waves UEVR - old-one", "UEVRBackend.dll");
+        File.WriteAllText(script, "changed by the player");
+        var kept = OldVersions.Remove(h.Store, OldVersions.Find(h.Store, new string[0]), CancellationToken.None);
+        Check(File.Exists(script) && File.ReadAllText(script) == "changed by the player" && Directory.EnumerateFiles(h.Folder("old-one"), "*", SearchOption.AllDirectories).Count() == 1 &&
+            kept.Removed == 3 && kept.Retained.Count == 1 && kept.Retained[0].Contains("UEVRBackend.dll") && !Directory.Exists(h.Folder("old-two")),
+            "a shipped file the player changed stays and is reported");
+
         var g = new Fixture(root); g.Store.State.selected = null; g.Store.State.previous = null; g.Store.Save();
         var none = OldVersions.Find(g.Store, new string[0]);
         Check(none.Kept.Count == 1 && none.Kept[0].folder == g.Items["current"].folder && none.Versions.Count == 4, "with nothing selected the newest install stays");

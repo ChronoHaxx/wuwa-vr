@@ -1,22 +1,11 @@
--- Hides the game's user ID texts at the source (1.2.7, 31 Oct 2026; owner: hide the UID in the mod before 3.8). The
--- HUD ID is one LGUI text, UiView_UID_Prefab/UIC/UID ("User ID: <9 digits>", probed on 3.7 for wuwa_scene_log.lua).
--- The privacy boxes cover where it should be, but in every 3.7 story part a view switch or a dialogue band drawn a
--- frame early showed it outside them for 1-5 frames. With the text's alpha at 0 the game never draws it, in any
--- view, so nothing is left to cover. Found once in slices of the text list, checked every tick (the game may set
--- the alpha again), and the alpha it had comes back when hiding stops. Only the alpha changes: the widget stays
--- active, so the game's own UI logic sees no difference.
--- 1.2.8 (owner 12 Nov: hide the canvas instead of the black box): each instance says whether its text stayed
--- hidden (steady) so the plugin can drop that box (WuWaPrivacy_UidHidden / _ProfileIdHidden), and a second
--- instance hides the ESC profile screen's ID row the same way (M.PROFILE).
+-- Keeps the game from drawing the player ID (1.2.7, 31 Oct 2026; every screen since 4.0.0, 28 Dec 2026).
+-- The plugin finds the texts (utility/WuWaPrivacy.hpp) and lists them in WuWaPrivacy_Texts: "h<address>" for the ID in
+-- the HUD, "m<address>" for one in a menu, separated by commas. Here their alpha is set to 0, so the game never draws
+-- them, in any view. That is checked every tick, as the game may set the alpha again, and the alpha a text had comes
+-- back when it leaves the list (the setting was switched off, or the text no longer shows the ID). Only the alpha
+-- changes: the widget stays active, so the game's own UI logic sees no difference.
 local M = {}
-local TEXT = "Class /Script/LGUI.UIText"
-local SCAN_STEP, RELIST_SECONDS, DEPTH = 256, 2, 4
-
--- A text named `name` with an ancestor named `under` within DEPTH parents.
-M.UID = {label = "UID", name = "UID", under = "UiView_UID_Prefab"}
--- The ESC menu's ID row, probed on 3.8 (12 Nov): UiView_MainMenu/UiItem_LayerUi/PnlLeft/PnlInfo/RoleInfo/BtnUID/TxtUID,
--- the only other text showing the ID. The button stays; only its text is faded.
-M.PROFILE = {label = "Profile ID", name = "TxtUID", under = "BtnUID"}
+local DEPTH = 14
 
 local function kind(p) return p:get_class():get_fname():to_string() end
 local function cut(s)
@@ -25,91 +14,94 @@ local function cut(s)
     return stop and s:sub(1, stop - 1) or s
 end
 
-function M.new(env, spec)
-    spec = spec or M.UID
-    local api, hook = env.api, env.types and env.types.UObjectHook
-    local label = spec.label
-    local s = {status = label .. ": not looked for yet", target = nil, address = nil, saved = nil, hidden = false,
-        steady = false, list = nil, index = 0, listed_at = nil, class = nil}
-    local function valid(o) return o ~= nil and api:to_uobject(o:get_address()) ~= nil end
+-- env.log gets one line per text hidden, and per text the game shows again (three at most each): names, never the ID.
+function M.new(env)
+    local api, log = env.api, env.log or function() end
+    local s = {items = {}, order = {}, seen = nil, confirmed = false}
+    local function alive(item) return api:to_uobject(item.address) ~= nil end
     local function property(o, name, wanted)
         local p = o:get_class():find_property(name)
         if not p or kind(p) ~= wanted then return nil end
         return o[name]
     end
-    local function name_of(o) return cut(property(o, "displayName", "StrProperty")) end
-    -- A text name alone is too common: it must sit under its view.
-    local function matches(o)
-        if name_of(o) ~= spec.name then return false end
-        local parent = property(o, "AttachParent", "ObjectProperty")
+    -- "TxtUID in UiView_MainMenu", for the log.
+    local function describe(o)
+        local own, view, parent = cut(property(o, "displayName", "StrProperty")) or "?", nil, o
         for _ = 1, DEPTH do
-            if not valid(parent) then return false end
-            if name_of(parent) == spec.under then return true end
             parent = property(parent, "AttachParent", "ObjectProperty")
+            if not parent or not api:to_uobject(parent:get_address()) then break end
+            local name = cut(property(parent, "displayName", "StrProperty")) or ""
+            if name:find("^UiView_") or name:find("^UiItem_") then view = name end
+            if name:find("^UiView_") then break end
         end
-        return false
+        return own .. " in " .. (view or "?")
     end
     local function can_fade(o)
         local c = o:get_class()
         return c:find_function("SetAlpha") ~= nil and c:find_function("GetAlpha") ~= nil
     end
-    local function still_there(o) return valid(o) and o:get_address() == s.address and name_of(o) == spec.name end
-    -- steady: the text was already at alpha 0, so the game drew nothing since the last tick.
-    local function hide(o)
-        local alpha = tonumber(o:GetAlpha()) or 1
-        s.steady = s.hidden and alpha <= 0.001
-        if alpha > 0.001 then
-            if not s.hidden or not s.saved then s.saved = alpha end
-            o:SetAlpha(0.0)
+    -- True when the text was already at alpha 0, so the game drew nothing of it since the last tick.
+    local function hide(item)
+        if item.fades == nil then
+            item.fades = can_fade(item.object)
+            local ok, name = pcall(describe, item.object)
+            item.name = ok and name or "?"
+            if not item.fades then log("cannot be hidden: " .. item.name) end
         end
-        s.hidden = true
-        s.status = label .. ": hidden"
+        if not item.fades then return false end
+        local alpha = tonumber(item.object:GetAlpha()) or 1
+        if alpha <= 0.001 then
+            if not item.hidden then item.hidden = true; log("hidden: " .. item.name) end
+            return true
+        end
+        if item.hidden then
+            item.again = (item.again or 0) + 1
+            if item.again <= 3 then log("shown again by the game, hidden again: " .. item.name) end
+        else
+            item.hidden = true
+            log("hidden: " .. item.name)
+        end
+        item.saved = alpha
+        item.object:SetAlpha(0.0)
+        return false
+    end
+    local function restore(item)
+        if item.hidden and item.saved and alive(item) then item.object:SetAlpha(item.saved) end
+    end
+    local function read(list)
+        local items, order = {}, {}
+        for place, address in list:gmatch("(%a)(%d+)") do
+            address = math.tointeger(tonumber(address))
+            local item = address and s.items[address]
+            if address and not item then
+                local object = api:to_uobject(address)
+                if object then item = {object = object, address = address} end
+            end
+            if item and not items[address] then item.menu = place ~= "h"; items[address] = item; order[#order + 1] = item end
+        end
+        for address, item in pairs(s.items) do if not items[address] then restore(item) end end
+        s.items, s.order, s.seen = items, order, list
     end
 
-    -- want: hide now (the privacy setting isn't Off). now: seconds, for re-listing the texts. scan: false keeps a
-    -- found text hidden but doesn't search for it (the profile row only exists while a menu is open).
-    function s:tick(now, want, scan)
-        if not want then s:restore("privacy off"); return end
-        if s.target and still_there(s.target) then hide(s.target); return end
-        s.target, s.address, s.hidden, s.saved, s.steady = nil, nil, false, nil, false
-        if scan == false then s.list, s.index = nil, 0; s.status = label .. ": waiting for a menu"; return end
-        s.status = label .. ": looking"
-        now = tonumber(now) or 0
-        -- A pass that found nothing waits for the next listing (no UID view on the title screen, say).
-        if not s.list then
-            if s.listed_at and now - s.listed_at < RELIST_SECONDS then return end
-            s.listed_at = now
-            if not valid(s.class) then
-                local found, class = pcall(function() return api:find_uobject(TEXT) end)
-                s.class = found and class or nil
-            end
-            if not valid(s.class) or s.class:get_full_name() ~= TEXT or not hook or not hook.get_objects_by_class then
-                s.status = label .. ": text class unavailable"; return
-            end
-            local list = hook.get_objects_by_class(s.class, false)
-            if type(list) ~= "table" then s.status = label .. ": text list unavailable"; return end
-            s.list, s.listed_at, s.index = list, now, 0
-        end
-        local last = math.min(#s.list, s.index + SCAN_STEP)
-        for i = s.index + 1, last do
-            local o = s.list[i]
-            if valid(o) and matches(o) then
-                s.list, s.index = nil, 0
-                if not can_fade(o) then s.status = label .. ": found, but it can't be faded"; return end
-                s.target, s.address = o, o:get_address()
-                hide(o)
-                return
+    -- list: WuWaPrivacy_Texts. Sets s.confirmed: the HUD's ID is known and nothing listed was drawn since the last tick.
+    function s:tick(list)
+        list = list or ""
+        if list ~= s.seen then read(list) end
+        local hud, all = false, true
+        for _, item in ipairs(s.order) do
+            if not alive(item) then
+                s.seen = nil -- gone since the list was made: read the next one afresh, even if it looks the same
+            else
+                local steady = hide(item)
+                all = all and steady
+                hud = hud or (steady and not item.menu)
             end
         end
-        if last >= #s.list then s.list, s.index = nil, 0 else s.index = last end
-        s.status = label .. ": looking"
+        s.confirmed = hud and all
     end
-
-    -- Back to the alpha the game had; the found widget is kept so hiding again is immediate.
-    function s:restore(why)
-        if s.hidden and s.target and still_there(s.target) and s.saved then s.target:SetAlpha(s.saved) end
-        s.hidden, s.saved, s.steady = false, nil, false
-        s.status = label .. ": shown (" .. tostring(why) .. ")"
+    function s:restore()
+        for _, item in ipairs(s.order) do restore(item) end
+        s.items, s.order, s.seen, s.confirmed = {}, {}, nil, false
     end
     return s
 end

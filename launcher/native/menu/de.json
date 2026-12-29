@@ -1,0 +1,669 @@
+{
+ "pad": [
+  {
+   "key": "WuWaControls_PadRecenter",
+   "name": "Ansicht zentrieren",
+   "help": "Richtet die Ansicht von deinem jetzigen Platz aus nach vorne.",
+   "standard": 0
+  },
+  {
+   "key": "WuWaControls_PadGameUi",
+   "name": "Spiel-UI ein / aus",
+   "help": "Blendet HUD und Menüs des Spiels für eine freie Sicht aus und wieder ein.",
+   "standard": 1
+  },
+  {
+   "key": "WuWaControls_PadMouseMode",
+   "name": "HUD-/Mausmodus",
+   "help": "Verschiebt das HUD oder zeigt wie eine Maus auf die Menüs des Spiels.",
+   "standard": 2
+  },
+  {
+   "key": "WuWaControls_PadFixedCamera",
+   "name": "Spielkamera / feste Kamera",
+   "help": "Die feste Kamera bleibt hinter dir und schwenkt nicht von selbst.",
+   "standard": 3
+  },
+  {
+   "key": "WuWaControls_PadPortal",
+   "name": "Portalfenster",
+   "help": "Zeigt das Spiel in einem Fenster vor dir statt rundherum.",
+   "standard": 4
+  },
+  {
+   "key": "WuWaControls_PadDiorama",
+   "name": "Diorama (10×)",
+   "help": "Die Welt wird zu einer Miniatur vor dir.",
+   "standard": 5
+  },
+  {
+   "key": "WuWaControls_PadFirstPerson",
+   "name": "Egoansicht",
+   "help": "Du siehst durch die Augen deiner Figur.",
+   "standard": 6
+  },
+  {
+   "key": "WuWaControls_PadPinCard",
+   "name": "Steuerungskarte geöffnet lassen",
+   "help": "Die Steuerungskarte bleibt sichtbar, ohne dass du etwas hältst.",
+   "standard": 7
+  },
+  {
+   "key": "WuWaControls_PadAnimation",
+   "name": "Egoansicht: Vollanimation",
+   "help": "In der Egoansicht bewegt sich dein Blick mit jedem Schritt und jeder Drehung deiner Figur.",
+   "standard": 8
+  }
+ ],
+ "keyboard": [
+  {
+   "key": "WuWaControls_KeyStereo",
+   "name": "Volles VR / Stereo-Leinwand",
+   "help": "Wechselt zwischen der Welt rund um dich und einer großen 3D-Leinwand.",
+   "standard": 0
+  },
+  {
+   "key": "WuWaControls_KeyMono",
+   "name": "Mono-Kino",
+   "help": "Eine große flache Leinwand, am angenehmsten für die Augen. Dieselbe Taste führt zurück.",
+   "standard": 1
+  },
+  {
+   "key": "WuWaControls_KeyPortal",
+   "name": "Portalfenster",
+   "help": "Zeigt das Spiel in einem Fenster vor dir statt rundherum.",
+   "standard": 2
+  },
+  {
+   "key": "WuWaControls_KeyDiorama",
+   "name": "Diorama (10×)",
+   "help": "Die Welt wird zu einer Miniatur vor dir.",
+   "standard": 3
+  },
+  {
+   "key": "WuWaControls_KeyBlur",
+   "name": "Unschärfe (Tiefenunschärfe)",
+   "help": "Die Hintergrundunschärfe des Spiels, ein oder aus.",
+   "standard": 10
+  },
+  {
+   "key": "WuWaControls_KeyHideNear",
+   "name": "Figuren direkt vor den Augen ausblenden",
+   "help": "Blendet jeden aus, der genau dort steht, wo deine Augen sind.",
+   "standard": 20
+  },
+  {
+   "key": "WuWaControls_KeyGameUi",
+   "name": "Spiel-UI ein / aus",
+   "help": "Blendet HUD und Menüs des Spiels für eine freie Sicht aus und wieder ein.",
+   "standard": 14
+  },
+  {
+   "key": "WuWaControls_KeyRecenter",
+   "name": "Ansicht zentrieren",
+   "help": "Richtet die Ansicht von deinem jetzigen Platz aus nach vorne.",
+   "standard": 23
+  },
+  {
+   "key": "WuWaControls_KeyFirstPerson",
+   "name": "Egoansicht",
+   "help": "Du siehst durch die Augen deiner Figur.",
+   "standard": 12
+  },
+  {
+   "key": "WuWaControls_KeyFixedCamera",
+   "name": "Spielkamera / feste Kamera",
+   "help": "Die feste Kamera bleibt hinter dir und schwenkt nicht von selbst.",
+   "standard": 24
+  },
+  {
+   "key": "WuWaControls_KeyFreecam",
+   "name": "Freie Kamera",
+   "help": "Lässt die Kamera von deiner Figur wegfliegen.",
+   "standard": 11
+  },
+  {
+   "key": "WuWaControls_KeyAnimation",
+   "name": "Egoansicht: Vollanimation",
+   "help": "In der Egoansicht bewegt sich dein Blick mit jedem Schritt und jeder Drehung deiner Figur.",
+   "standard": 13
+  },
+  {
+   "key": "WuWaControls_KeyMouseMode",
+   "name": "HUD-/Mausmodus",
+   "help": "Verschiebt das HUD oder zeigt wie eine Maus auf die Menüs des Spiels.",
+   "standard": 19
+  },
+  {
+   "key": "WuWaControls_KeyPinCard",
+   "name": "Steuerungskarte geöffnet lassen",
+   "help": "Die Steuerungskarte bleibt sichtbar, ohne dass du etwas hältst.",
+   "standard": 17
+  },
+  {
+   "key": "WuWaControls_KeyScreenshot",
+   "name": "Screenshot",
+   "help": "Macht einen Windows-Screenshot vom Spielfenster.",
+   "standard": 22
+  }
+ ],
+ "keys": "1234567890BCFGHIJKLMNOPRTUVXYZ",
+ "buttons": [
+  "A / ✕",
+  "B / ○",
+  "LB / L1",
+  "RB / R1",
+  "LT / L2",
+  "RT / R2",
+  "View / Create",
+  "Menu / Options",
+  "Steuerkreuz unten"
+ ],
+ "vrKey": "VR-Taste",
+ "vrKeys": [
+  "Aus",
+  "Taste links neben der 1",
+  "Strg rechts"
+ ],
+ "fixed": [
+  {
+   "device": "pad",
+   "title": "",
+   "rows": [
+    {
+     "keys": "L3 + Y / X",
+     "does": "Kamera hoch / runter",
+     "when": ""
+    },
+    {
+     "keys": "L3 + Y / X",
+     "does": "Story-Kamera: näher / zurück",
+     "when": ""
+    },
+    {
+     "keys": "L3 + Y + X",
+     "does": "Y + X zusammen: zurück zum Standard",
+     "when": ""
+    },
+    {
+     "keys": "L3 + R3",
+     "does": "WuWa VR-Menü",
+     "when": ""
+    },
+    {
+     "keys": "R3 zweimal klicken",
+     "does": "Freie Kamera",
+     "when": ""
+    },
+    {
+     "keys": "L3 zweimal klicken",
+     "does": "Screenshot",
+     "when": ""
+    }
+   ]
+  },
+  {
+   "device": "pad",
+   "title": "LT + RT HALTEN",
+   "rows": [
+    {
+     "keys": "LT + RT → R3",
+     "does": "Klick: volles VR / Stereo-Leinwand",
+     "when": ""
+    },
+    {
+     "keys": "LT + RT → R3 0,8 s",
+     "does": "Halten: Mono-Kino ein / aus",
+     "when": ""
+    },
+    {
+     "keys": "LT + RT → L3",
+     "does": "Klick: Unschärfe ein / aus",
+     "when": ""
+    },
+    {
+     "keys": "LT + RT → L3 0,8 s",
+     "does": "Stereo-Leinwand ein / aus (0,8 s halten)",
+     "when": ""
+    },
+    {
+     "keys": "LT + RT → Y",
+     "does": "Drücken: Figuren direkt vor den Augen ausblenden",
+     "when": ""
+    }
+   ]
+  },
+  {
+   "device": "pad",
+   "title": "KAMERAS",
+   "rows": [
+    {
+     "keys": "LB + LT / RT",
+     "does": "Fest: weiter / näher",
+     "when": ""
+    },
+    {
+     "keys": "RB halten",
+     "does": "Volles Tempo bei „Standardmäßig gehen“",
+     "when": ""
+    },
+    {
+     "keys": "Linker / rechter Stick",
+     "does": "Freie Kamera: bewegen / umsehen",
+     "when": "Freie Kamera"
+    },
+    {
+     "keys": "LT / LB",
+     "does": "Freie Kamera: auf / ab",
+     "when": "Freie Kamera"
+    },
+    {
+     "keys": "RT / doppelt RT",
+     "does": "Freie Kamera: Boost / Turbo",
+     "when": "Freie Kamera"
+    }
+   ]
+  },
+  {
+   "device": "pad",
+   "title": "MENÜS & HUD",
+   "rows": [
+    {
+     "keys": "LB + R3",
+     "does": "Einmal V; 0,8 s halten für das Tab-Rad",
+     "when": ""
+    },
+    {
+     "keys": "Linker Stick",
+     "does": "Mauszeiger bewegen",
+     "when": "HUD-/Mausmodus"
+    },
+    {
+     "keys": "A / B",
+     "does": "Klicken / zurück",
+     "when": "HUD-/Mausmodus"
+    },
+    {
+     "keys": "X + linker Stick",
+     "does": "Scrollen",
+     "when": "HUD-/Mausmodus"
+    },
+    {
+     "keys": "Steuerkreuz",
+     "does": "Karte bewegen",
+     "when": "HUD-/Mausmodus"
+    },
+    {
+     "keys": "LT / RT",
+     "does": "HUD näher / weiter",
+     "when": "HUD-/Mausmodus"
+    },
+    {
+     "keys": "LB / RB",
+     "does": "HUD runter / hoch",
+     "when": "HUD-/Mausmodus"
+    }
+   ]
+  },
+  {
+   "device": "pad",
+   "title": "WUWA VR-MENÜ",
+   "rows": [
+    {
+     "keys": "L3 + R3",
+     "does": "WuWa VR-Menü öffnen / schließen",
+     "when": ""
+    },
+    {
+     "keys": "Steuerkreuz / A / B",
+     "does": "Navigieren / bestätigen / zurück",
+     "when": "WuWa VR-Menü"
+    },
+    {
+     "keys": "LB / RB",
+     "does": "Seite wechseln",
+     "when": "WuWa VR-Menü"
+    },
+    {
+     "keys": "Y",
+     "does": "Menü bewegen",
+     "when": "WuWa VR-Menü"
+    }
+   ]
+  },
+  {
+   "device": "keyboard",
+   "title": "",
+   "rows": [
+    {
+     "keys": "VR-Taste",
+     "does": "Die Taste links neben 1 halten, dann eine Taste drücken",
+     "when": ""
+    },
+    {
+     "keys": "VR-Taste + E / Q",
+     "does": "Kamera hoch / runter",
+     "when": ""
+    },
+    {
+     "keys": "VR-Taste + E + Q",
+     "does": "E + Q zusammen: zurück zum Standard",
+     "when": ""
+    },
+    {
+     "keys": "VR-Taste + Mausrad",
+     "does": "Feste Kamera näher / weiter",
+     "when": ""
+    },
+    {
+     "keys": "Einfg",
+     "does": "WuWa VR-Menü öffnen / schließen",
+     "when": ""
+    },
+    {
+     "keys": "W A S D / Maus",
+     "does": "Freie Kamera: bewegen / umsehen",
+     "when": "Freie Kamera"
+    },
+    {
+     "keys": "Leertaste / Strg",
+     "does": "Freie Kamera: auf / ab",
+     "when": "Freie Kamera"
+    },
+    {
+     "keys": "Umschalt / Umschalt zweimal drücken",
+     "does": "Freie Kamera: Boost / Turbo",
+     "when": "Freie Kamera"
+    }
+   ]
+  }
+ ],
+ "first": [
+  {
+   "page": "Ansicht",
+   "name": "Ansichtsmodus",
+   "help": "Volles VR: Das Spiel umgibt dich. Stereo-Leinwand: Ein großer 3D-Bildschirm für Menüs und Szenen, die im vollen VR falsch aussehen. Mono-Kino: Ein Flachbildschirm mit identischem Bild für beide Augen."
+  },
+  {
+   "page": "Kamera",
+   "name": "Ansicht zentrieren",
+   "help": "Richtet die Ansicht von deinem aktuellen Standort nach vorne aus, wie L3 + A: auch das Portal, und deine Sitzposition, wenn „L3 + A setzt auch die Position zurück“ an ist (Seite Kamera)."
+  },
+  {
+   "page": "Kamera",
+   "name": "Sanfte Kameraschwenks",
+   "help": "Glättet die Links- / Rechtsdrehungen der Spielkamera, damit schnelle Kameraschwenks sanfter wirken."
+  },
+  {
+   "page": "HUD",
+   "name": "HUD-Größe",
+   "help": "Wie groß das HUD und die Menüs des Spiels erscheinen."
+  },
+  {
+   "page": "Ansicht",
+   "name": "Renderauflösung",
+   "help": "Pixel pro Auge im Vergleich zu dem, was dein Headset anfordert. Niedriger ist flüssiger in vollem VR. Ändert sich nach einem Moment."
+  },
+  {
+   "page": "Kamera",
+   "name": "Weltmaßstab",
+   "help": "Wie groß sich die Welt anfühlt. Über 1 ist die Welt kleiner und du fühlst dich größer; unter 1 ist es umgekehrt. Diorama nutzt seinen eigenen Maßstab und lässt dies unberührt."
+  }
+ ],
+ "topics": [
+  {
+   "title": "Meine Augen sehen Verschiedenes",
+   "about": "Etwas ist nur auf einem Auge zu sehen, blinkt oder sieht auf jedem Auge anders aus.",
+   "intro": "Probiere sie von oben nach unten. Jede wirkt sofort, du siehst den Unterschied also gleich.",
+   "settings": [
+    {
+     "page": "Ansicht",
+     "name": "Fernbeleuchtung jetzt neu aufbauen",
+     "help": "Baut die Fernbeleuchtung jetzt für beide Augen neu auf. Nutze das, wenn ferne Hügel oder Gebäude in einem Auge dunkler aussehen als im anderen. Das Bild stockt kurz."
+    },
+    {
+     "page": "Ansicht",
+     "name": "Ferne Details in beiden Augen gleich",
+     "help": "Entfernte Bäume und Objekte wechseln die Detailstufe für beide Augen gemeinsam. Empfohlen."
+    },
+    {
+     "page": "Ansicht",
+     "name": "Für beide Augen",
+     "help": "Das Spiel erstellt ein Auge aus einer einfachen Standardkamera, daher fehlen diesem Auge die Kameraeinstellungen der Aufnahme. „Nur Unschärfe“ kopiert nur die Tiefenunschärfe; „Alle Kamera-Effekte“ kopiert auch Farbkorrektur, Vignette, Belichtung und den Rest."
+    },
+    {
+     "page": "Ansicht",
+     "name": "Reflexionskorrektur",
+     "help": "Spiegelnde Böden und Wasser. Ein: Jedes Auge bekommt die Spiegelung von seiner eigenen Position, sodass sie zu dem passt, was darauf steht. Aus: die einzelne Ansicht des Spiels. Empfohlen."
+    },
+    {
+     "page": "Ansicht",
+     "name": "Lichtstrahlen-Korrektur",
+     "help": "Lichtstrahlen am Sturmhimmel. Ein: Jedes Auge zeichnet sie aus seiner eigenen Sicht, sodass sie an den Wolken bleiben. Aus: die eine Sicht des Spiels."
+    },
+    {
+     "page": "Ansicht",
+     "name": "Blinken von Objekten an Wänden verhindern",
+     "help": "Fenster, Schilder und andere Dinge, die flach an einer Wand sitzen, können aus der Ferne blinken. Dies nutzt die sorgfältigere Verdeckungsprüfung des Spiels, damit sie sichtbar bleiben. Empfohlen."
+    }
+   ]
+  },
+  {
+   "title": "HUD oder Menü sieht falsch aus",
+   "about": "Gestaucht, zu klein, zu weit weg oder im Weg.",
+   "intro": "Probiere sie von oben nach unten. Jede wirkt sofort, du siehst den Unterschied also gleich.",
+   "settings": [
+    {
+     "page": "HUD",
+     "name": "16:9-UI-Layout",
+     "help": "Ein: Volles VR ordnet HUD und Menüs wie im normalen Spiel an (16:9): runde Symbole sind rund, Story-Bilder vollständig und die Maus trifft, worauf sie zeigt. Aus: das höhere Layout von 1.2.2, in dem das Terminal auf eine Seite passt und die Bodenspiegelung im Charakterbildschirm aktuell bleibt, die Symbole aber flacher wirken (HUD-Form) und die Maus danebenliegen kann."
+    },
+    {
+     "page": "HUD",
+     "name": "HUD-Form (volles VR)",
+     "help": "In vollem VR legt das Spiel sein HUD für einen 4:3-Bildschirm an, was dann gestaucht aussieht; 1,33 hebt das auf. Erhöhe den Wert, wenn runde Symbole noch wie flache Ovale aussehen. Stereo-Leinwand und Mono-Kino behalten immer die eigene Form des Spiels."
+    },
+    {
+     "page": "HUD",
+     "name": "HUD-Größe",
+     "help": "Wie groß das HUD und die Menüs des Spiels erscheinen."
+    },
+    {
+     "page": "HUD",
+     "name": "HUD-Abstand",
+     "help": "Wie weit entfernt das HUD sitzt. Seine Stereotiefe folgt diesem Abstand."
+    },
+    {
+     "page": "HUD",
+     "name": "HUD folgt deinem Kopf",
+     "help": "Ein: Das HUD bleibt vor deinen Augen. Aus: Es bleibt in der Welt stehen und du schaust darauf."
+    },
+    {
+     "page": "HUD",
+     "name": "HUD-Layout aktualisieren",
+     "help": "Lässt das Spiel sein HUD neu anordnen. Versuche es, wenn das HUD nach dem Ansichtswechsel gestreckt oder abgeschnitten aussieht."
+    }
+   ]
+  },
+  {
+   "title": "Story-Szenen sehen falsch aus",
+   "about": "Gesichter zu nah oder zu fern, jemand im Weg oder schwarze Balken.",
+   "intro": "Probiere sie von oben nach unten. Jede wirkt sofort, du siehst den Unterschied also gleich.",
+   "settings": [
+    {
+     "page": "Ansicht",
+     "name": "Filmbalken in vollem VR ausblenden",
+     "help": "Steht der Cutscene Mode des Spiels auf Letterbox, verdecken schwarze Balken die Welt über und unter Story-Szenen. In vollem VR werden sie ausgeblendet; Stereo- und Mono-Leinwand behalten sie. Empfohlen."
+    },
+    {
+     "page": "Kamera",
+     "name": "Nahaufnahmen angleichen",
+     "help": "Dialogaufnahmen nutzen ein Teleobjektiv, das das weite Sichtfeld deines Headsets nicht darstellen kann, deshalb wirken Personen klein und weit weg. Dies bringt dich pro Aufnahme näher heran, sodass sie diesen Anteil ihrer 2D-Größe behalten. Bei 0 bleibst du am Standort der Spielkamera, 100 entspricht der 2D-Aufnahme, und über 100 rückst du noch näher heran. Nur Spielkamera in vollem VR."
+    },
+    {
+     "page": "Kamera",
+     "name": "Figuren direkt vor den Augen ausblenden",
+     "help": "In Story-Nahaufnahmen wird eine Figur, die direkt an deinen Augen, aber außerhalb des flachen Bildes ist (VR zeigt mehr drumherum), ganz ausgeblendet, solange sie dort ist. Wer im flachen Bild zu sehen ist, bleibt."
+    },
+    {
+     "page": "HUD",
+     "name": "HUD-Größe",
+     "help": "Wie groß das HUD und die Menüs des Spiels erscheinen."
+    },
+    {
+     "page": "Ansicht",
+     "name": "Ansicht in Story-Szenen",
+     "help": "Was die automatische Umschaltung während Story-Szenen und Gesprächen zeigt. „Aktuelle Ansicht behalten“ lässt volles VR, die Stereo-Leinwand oder Mono so, wie du es eingestellt hast."
+    },
+    {
+     "page": "Ansicht",
+     "name": "Automatische Kinoleinwand",
+     "help": "Wechselt zu einer Leinwand, solange ein Story-Video (Mono-Kino) oder ein Story-Bild läuft, und danach zurück zu deiner vorherigen Ansicht. Story-Szenen behalten deine Ansicht, solange „Ansicht in Story-Szenen“ nichts anderes vorgibt."
+    }
+   ]
+  },
+  {
+   "title": "Es ruckelt oder ist unscharf",
+   "about": "Das Bild ruckelt oder wirkt weich. Die erste Einstellung tauscht das eine gegen das andere.",
+   "intro": "Probiere sie von oben nach unten. Die erste zeigt deine Bildrate, während du sie änderst.",
+   "settings": [
+    {
+     "page": "Ansicht",
+     "name": "Renderauflösung",
+     "help": "Pixel pro Auge im Vergleich zu dem, was dein Headset anfordert. Niedriger ist flüssiger in vollem VR. Ändert sich nach einem Moment."
+    },
+    {
+     "page": "Ansicht",
+     "name": "Hintergrundunschärfe",
+     "help": "Die Hintergrundunschärfe der 2D-Ansicht, in vollem VR und auf der Stereo-Leinwand. In vollem VR wird die Unschärfe für die breitere Linse des Headsets skaliert und der Fokus folgt „Nahaufnahmen angleichen“."
+    },
+    {
+     "page": "Ansicht",
+     "name": "Ansichtsmodus",
+     "help": "Volles VR: Das Spiel umgibt dich. Stereo-Leinwand: Ein großer 3D-Bildschirm für Menüs und Szenen, die im vollen VR falsch aussehen. Mono-Kino: Ein Flachbildschirm mit identischem Bild für beide Augen."
+    },
+    {
+     "page": "Ansicht",
+     "name": "Detaildistanz wie im normalen Spiel",
+     "help": "Durch das weite Sichtfeld in VR wechselt das Spiel bei Gebäuden, Felsen und Objekten schon in etwa der halben Entfernung zu einfacheren Modellen. Dies setzt den Wechsel wieder dorthin, wo ihn das flache Spiel hat. Nur in vollem VR. Ausschalten, wenn ein belebtes Gebiet langsam läuft."
+    },
+    {
+     "page": "Ansicht",
+     "name": "Umgebungsverdeckung",
+     "help": "Weiche Kontaktschatten in Ecken und unter Objekten. Standardmäßig an. Behält die eigene Einstellung des Spiels und rendert beide Augen mit einer symmetrischen Ansicht, sodass Felsen, Hügel und Dächer in beiden Augen gleich schattiert sind; das Bild wird etwas weicher. Aus ist etwas schneller."
+    },
+    {
+     "page": "Ansicht",
+     "name": "Schnellere Leinwände, ein Bild später",
+     "help": "Erhöht die Bildrate auf der Stereo-Leinwand und im Mono-Kino: Jedes Bild erscheint ein Bild später, sodass die Grafikkarte nie darauf wartet. Das Bild reagiert minimal später auf den Stick, deine Kopfbewegung nicht. Experimentell."
+    }
+   ]
+  },
+  {
+   "title": "Position oder Größe stimmt nicht",
+   "about": "Schau wieder nach vorne, setze deinen Blickpunkt höher oder tiefer oder ändere, wie groß die Welt wirkt.",
+   "intro": "Probiere sie von oben nach unten. Jede wirkt sofort, du siehst den Unterschied also gleich.",
+   "settings": [
+    {
+     "page": "Kamera",
+     "name": "Ansicht zentrieren",
+     "help": "Richtet die Ansicht von deinem aktuellen Standort nach vorne aus, wie L3 + A: auch das Portal, und deine Sitzposition, wenn „L3 + A setzt auch die Position zurück“ an ist (Seite Kamera)."
+    },
+    {
+     "page": "Kamera",
+     "name": "Kamera-Versatz zurücksetzen",
+     "help": "Setzt alle drei Versätze auf 0 zurück, die eigene Position der Spielkamera."
+    },
+    {
+     "page": "Kamera",
+     "name": "Hoch / runter",
+     "help": "Verschiebt deinen Blickpunkt von der Spielkamera nach oben oder unten."
+    },
+    {
+     "page": "Kamera",
+     "name": "Vorwärts / Rückwärts",
+     "help": "Verschiebt deinen Blickpunkt von der Spielkamera nach vorne. Vorwärts bringt Dialog-Nahaufnahmen näher, näher an die Bildkomposition der 2D-Einstellung. Gilt auch im normalen Spiel."
+    },
+    {
+     "page": "Kamera",
+     "name": "Weltmaßstab",
+     "help": "Wie groß sich die Welt anfühlt. Über 1 ist die Welt kleiner und du fühlst dich größer; unter 1 ist es umgekehrt. Diorama nutzt seinen eigenen Maßstab und lässt dies unberührt."
+    },
+    {
+     "page": "Kamera",
+     "name": "L3 + A setzt auch die Position zurück",
+     "help": "Neu-Zentrieren mit L3 + A verschiebt auch deine Sitzposition zurück in die Mitte."
+    }
+   ]
+  },
+  {
+   "title": "Meine Steuerung geht nicht",
+   "about": "Das Spiel reagiert nicht auf Controller, Tasten oder Maus.",
+   "intro": "Drücke zuerst einmal Alt: Nach einem Fensterwechsel übersieht das Spiel manchmal Tastenpaare wie LB + Y. Probiere danach diese von oben nach unten.",
+   "settings": [
+    {
+     "page": "HUD",
+     "name": "HUD-/Mausmodus",
+     "help": "Der Controller bewegt die Maus (A klickt, B geht zurück) und platziert das HUD (LT / RT Abstand, LB / RB Höhe); das Spiel bekommt währenddessen keine Controller-Eingaben. Bei jedem Start aus."
+    },
+    {
+     "page": "Steuerung",
+     "name": "VR-Controller",
+     "help": "Nutze die VR-Controller als Xbox-Pad zum Laufen und Umsehen."
+    },
+    {
+     "page": "Steuerung",
+     "name": "Teilen mit Xbox / Laufband",
+     "help": "Beide gleichzeitig: Tasten werden kombiniert, und jeder Stick folgt dem, der weiter gedrückt ist, sodass Laufen auf dem Laufband weiter funktioniert, während du dich in VR umsiehst. Letztes Gerät zählt: Das andere wartet, bis du es benutzt. Nur VR: Das Xbox-Pad wird ignoriert, solange VR-Controller an sind."
+    },
+    {
+     "page": "Steuerung",
+     "name": "Controller-Slot",
+     "help": "Welchen Xbox-Controller-Slot die VR-Controller teilen. Automatisch nimmt den mit einem Controller, etwa das virtuelle Pad eines Laufbands."
+    },
+    {
+     "page": "Steuerung",
+     "name": "Maus im Spielfenster halten",
+     "help": "Ein: Solange das Spiel im Vordergrund ist, stoppt die Maus wie im normalen Spiel an den Fensterrändern und kann nicht auf einen anderen Monitor rutschen. Alt-Tab gibt sie frei. Aus: Die Maus bewegt sich frei zwischen den Monitoren."
+    },
+    {
+     "page": "Steuerung",
+     "name": "VR-Taste",
+     "help": "Die Taste, die du für die Kürzel hältst. Die Taste links neben der 1 ist ` auf US- und UK-Tastaturen (^ auf deutschen, ² auf französischen); sie erreicht das Spiel nie."
+    }
+   ]
+  },
+  {
+   "title": "Mir wird übel",
+   "about": "Sanftere Kameraschwenks und Neigungen, ein gerader Horizont oder die ruhigere Stereo-Leinwand.",
+   "intro": "Probiere sie von oben nach unten. Jede wirkt sofort, du siehst den Unterschied also gleich.",
+   "settings": [
+    {
+     "page": "Kamera",
+     "name": "Horizont gerade halten",
+     "help": "Ignoriert die Neigung nach oben / unten der Spielkamera, sodass nur dein Kopf nach oben und unten schaut (entkoppelte Neigung). Ruhiger und einen Versuch wert in Bereichen mit umgekehrter Schwerkraft wie Avinoleum."
+    },
+    {
+     "page": "Kamera",
+     "name": "Sanfte Kameraschwenks",
+     "help": "Glättet die Links- / Rechtsdrehungen der Spielkamera, damit schnelle Kameraschwenks sanfter wirken."
+    },
+    {
+     "page": "Kamera",
+     "name": "Sanfte Kameraneigung",
+     "help": "Glättet die Auf- / Ab-Neigung der Spielkamera."
+    },
+    {
+     "page": "Kamera",
+     "name": "Neigung der Spielkamera in Story-Szenen und Ultimates",
+     "help": "Solange der Horizont gerade gehalten wird, nutzen Story-Szenen, Dialoge und Ultimates weiter die Auf-/Ab-Neigung der Spielkamera, damit diese Einstellungen so bleiben, wie das Spiel sie gestaltet hat. Aus: Der Horizont bleibt auch dort gerade."
+    },
+    {
+     "page": "Ansicht",
+     "name": "Ansichtsmodus",
+     "help": "Volles VR: Das Spiel umgibt dich. Stereo-Leinwand: Ein großer 3D-Bildschirm für Menüs und Szenen, die im vollen VR falsch aussehen. Mono-Kino: Ein Flachbildschirm mit identischem Bild für beide Augen."
+    }
+   ]
+  }
+ ]
+}

@@ -34,7 +34,7 @@ inline std::atomic<int> stale_eye{-1};
 // refilling too often (a misread layout must not hitch every few seconds).
 inline std::atomic<int> detector_state{0};
 inline std::atomic<uint64_t> mismatches{};
-inline uint64_t detector_refills[3]{};          // game thread: times of the last three detector refills
+inline RefillLimit detector_limit{};            // game thread
 inline RefreshPolicy refresh_policy{};          // driven only by the game thread
 inline std::mutex policy_mutex{};               // diagnostics can read from another thread
 inline sdk::IConsoleVariable* refresh_var{};     // game thread; diagnostics under policy_mutex
@@ -117,13 +117,10 @@ inline void tick(bool automatic) {
         if (!automatic) {
             spdlog::info("[WuWaCLV] the game rebuilt far lighting in the {} eye only; automatic refresh is off",
                 stale ? "first" : "second");
-        } else if (detector_refills[0] != 0 && now - detector_refills[0] < 60000) {
+        } else if (!detector_limit.allow(now)) {
             detector_state = -2;
-            spdlog::warn("[WuWaCLV] one-eye rebuilds reported 4 times within 60 s; detector switched off for this session");
+            spdlog::warn("[WuWaCLV] too many one-eye rebuilds (4 in a minute or 11 in half an hour); detector switched off for this session");
         } else {
-            detector_refills[0] = detector_refills[1];
-            detector_refills[1] = detector_refills[2];
-            detector_refills[2] = now;
             refresh_policy.request_manual(1);
             spdlog::info("[WuWaCLV] the game rebuilt far lighting in the {} eye only ({} eye stale); refilling both",
                 stale ? "first" : "second", stale ? "second" : "first");

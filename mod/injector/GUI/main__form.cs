@@ -69,23 +69,7 @@ namespace Custom_UEVR_Injector
 
                 if (Functions.config_txt_update)
                 {
-                    string config_txt_new = null;
-
-                    foreach (KeyValuePair<string, object> entry in Functions.config_txt_data)
-                    {
-                        string chave = entry.Key;
-                        object valor = entry.Value;
-
-                        config_txt_new += chave + "=" + valor + Environment.NewLine;
-                    }
-
-                    string config_txt_path = Path.Combine(Functions.profile_path, "config.txt");
-                    if (File.Exists(config_txt_path) && !string.IsNullOrWhiteSpace(config_txt_new))
-                    {
-                        File.WriteAllText(config_txt_path, config_txt_new);
-                    }
-
-                    Functions.config_txt_update = false;
+                    Functions.SaveConfigChanges();
                 }
 
                 if (Functions.injector_config_update)
@@ -274,26 +258,22 @@ namespace Custom_UEVR_Injector
 
         private void checkBoxFPS_CheckedChanged(object sender, EventArgs e)
         {
-            Functions.config_txt_data["VR_ShowFPSOverlay"] = checkBoxFPS.Checked ? "true" : "false";
-            Functions.config_txt_update = true;
+            Functions.ChangeConfig("VR_ShowFPSOverlay", checkBoxFPS.Checked ? "true" : "false");
         }
 
         private void radioButtonNative_CheckedChanged(object sender, EventArgs e)
         {
-            if (radioButtonNative.Checked) { Functions.config_txt_data["VR_RenderingMethod"] = "0"; }
-            Functions.config_txt_update = true;
+            if (radioButtonNative.Checked) Functions.ChangeConfig("VR_RenderingMethod", "0");
         }
 
         private void radioButtonSync_CheckedChanged(object sender, EventArgs e)
         {
-            if (radioButtonSync.Checked) { Functions.config_txt_data["VR_RenderingMethod"] = "1"; }
-            Functions.config_txt_update = true;
+            if (radioButtonSync.Checked) Functions.ChangeConfig("VR_RenderingMethod", "1");
         }
 
         private void radioButtonAlt_CheckedChanged(object sender, EventArgs e)
         {
-            if (radioButtonAlt.Checked) { Functions.config_txt_data["VR_RenderingMethod"] = "2"; }
-            Functions.config_txt_update = true;
+            if (radioButtonAlt.Checked) Functions.ChangeConfig("VR_RenderingMethod", "2");
         }
 
         private void checkBoxAutoInject_CheckedChanged(object sender, EventArgs e)

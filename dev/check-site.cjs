@@ -11,7 +11,7 @@ const server=http.createServer((req,res)=>{
   if(!route.startsWith('/wuwa-vr/')){res.writeHead(404);res.end();return;}
   const file=path.resolve(site,route.slice('/wuwa-vr/'.length)||'index.html');
   if(!file.startsWith(site+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile()){res.writeHead(404);res.end();return;}
-  const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png','.svg':'image/svg+xml','.webp':'image/webp','.jpg':'image/jpeg','.mp4':'video/mp4','.woff2':'font/woff2'};
+  const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png','.svg':'image/svg+xml','.webp':'image/webp','.jpg':'image/jpeg','.mp4':'video/mp4','.woff2':'font/woff2','.json':'application/json'};
   res.writeHead(200,{'Content-Type':types[path.extname(file)]||'text/plain'});res.end(fs.readFileSync(file));
 });
 (async()=>{
@@ -56,23 +56,43 @@ const server=http.createServer((req,res)=>{
       assert.equal(await page.locator('a[href*="reference.html"]').count()>0,true,file+': no link to the reference');
     }
     checks.push('player guide in 10 languages: lang/dir, five sections, controls card and tables, no old step numbers, reference link');
-    // Watch: posters only; spoilers closed; one chosen card becomes the privacy-enhanced player, the others stay posters.
+    // New videos: local covers and plain links; one chosen card becomes the privacy-enhanced player, the others stay covers.
     await page.route(/youtube-nocookie\.com/,r=>r.fulfill({contentType:'text/html',body:'<title>player</title>'}));
     await page.goto(base+'index.html#watch');
-    assert(!(await page.locator('#watch .spoiler-reveal').evaluate(d=>d.open)),'Spoiler videos must start hidden');
-    assert(await page.locator('#watch .video-grid.story').isHidden());
-    await page.locator('#watch .spoiler-reveal summary').click();
-    assert(await page.locator('#watch .video-grid.story .video-card').first().isVisible());
-    const cards=await page.locator('#watch .video-card').count();
-    assert(cards>=6,'Expected the featured and story videos');
-    await page.locator('#watch .video-grid.story .video-card').nth(1).locator('.video-play').click();
+    const newest=JSON.parse(fs.readFileSync(path.join(site,'latest-videos.json'),'utf8')),cards=page.locator('#watch .latest-card');
+    assert.equal(await cards.count(),newest.videos.length+newest.shorts.length,'One card for each video in the list');
+    assert(newest.videos.length>=3&&newest.shorts.length>=4,'Expected normal videos and Shorts');
+    assert.equal(await page.locator('#watch .latest-note').count(),[...newest.videos,...newest.shorts].filter(v=>v.spoiler).length,'Every spoiler video says so');
+    await page.locator('#watch .long .latest-card').nth(1).locator('a').click();
     const frame=page.locator('#watch iframe');
     await frame.waitFor();
     assert.equal(await frame.count(),1,'Exactly one player after one choice');
     assert(/^https:\/\/www\.youtube-nocookie\.com\/embed\/[\w-]{11}\?/.test(await frame.getAttribute('src')),'Player must use youtube-nocookie.com');
-    assert.equal(await page.locator('#watch .video-card img').count(),cards-1,'Other cards keep their posters');
+    assert.equal(await page.locator('#watch .latest-cover img').count(),await cards.count()-1,'Other cards keep their covers');
+    assert.equal(await page.locator('#watch a iframe').count(),0,'A player must not sit inside a link');
     await page.unroute(/youtube-nocookie\.com/);
-    checks.push('watch section: spoilers hidden until opened; a chosen card loads only its youtube-nocookie player');
+    checks.push('new videos: spoiler notes; a chosen card loads only its youtube-nocookie player');
+    // The hero: the pointer looks around in the picture, and pause stops every clip.
+    await page.setViewportSize({width:1440,height:810});await page.goto(base+'index.html');
+    const turned=()=>page.evaluate(()=>getComputedStyle(document.getElementById('world')).getPropertyValue('--x'));
+    await page.mouse.move(100,300);await page.waitForTimeout(900);const left=await turned();
+    await page.mouse.move(1300,300);await page.waitForTimeout(900);
+    assert(parseFloat(left)>0&&parseFloat(await turned())<0,'The hero must follow the pointer');
+    await page.waitForFunction(()=>document.getElementById('world-video').currentTime>.2,null,{timeout:15000});
+    await page.locator('#film-pause').click();
+    assert(await page.evaluate(()=>[...document.querySelectorAll('.home video')].every(v=>v.paused)),'Pause must stop the footage');
+    const covered=await page.evaluate(()=>{const s=document.getElementById('look').getBoundingClientRect(),v=document.getElementById('world-video').getBoundingClientRect();return v.left<=s.left&&v.right>=s.right&&v.top<=s.top&&v.bottom>=s.bottom;});
+    assert(covered,'The picture must cover the whole hero');
+    checks.push('hero looks around with the pointer, plays, pauses and never shows an edge');
+    // Reduced motion: stills only, until the visitor presses play.
+    {const calm=await browser.newContext({reducedMotion:'reduce',viewport:{width:1280,height:800}}),tab=await calm.newPage(),films=[];
+      tab.on('request',r=>{if(/\.mp4/.test(r.url()))films.push(r.url());});
+      await tab.goto(base+'index.html',{waitUntil:'load'});await tab.waitForTimeout(500);
+      assert.deepEqual(films,[],'Reduced motion must not load footage');
+      await tab.locator('#film-pause').click();await tab.waitForTimeout(500);assert(films.length>0,'Play must still work');
+      await calm.close();}
+    checks.push('reduced motion shows stills and loads no footage until play is pressed');
+    await page.setViewportSize({width:1440,height:1000});
     await page.goto(base+'reference.html#controls');
     await page.getByLabel('FIND A SHORTCUT').fill('HUD');
     assert(await page.locator('[data-control-row]:visible').count()>0);
@@ -120,7 +140,7 @@ const server=http.createServer((req,res)=>{
     // Without JavaScript a video card is a plain link to YouTube, never an embedded player.
     await nojs.goto(base+'index.html');
     assert.equal(await nojs.locator('#watch iframe').count(),0);
-    assert(/^https:\/\/www\.youtube\.com\/watch\?v=[\w-]{11}$/.test(await nojs.locator('#watch .video-play').first().getAttribute('href')));
+    assert(/^https:\/\/www\.youtube\.com\/watch\?v=[\w-]{11}$/.test(await nojs.locator('#watch .latest-card a').first().getAttribute('href')));
     await plain.close();checks.push('no-JavaScript reference, disconnected support and plain video links remain usable');
     await page.goto(base+'guide.html');await page.emulateMedia({media:'print'});
     await page.pdf({path:path.join(output,'player-guide.pdf'),format:'A4',printBackground:true,margin:{top:'14mm',bottom:'14mm',left:'12mm',right:'12mm'}});
@@ -132,24 +152,18 @@ const server=http.createServer((req,res)=>{
       const steps=page.locator('#start .launcher-steps > li');
       if(home){
         assert.equal(await steps.count(),3,'Three install steps expected on '+file);
-        for(const [index,label] of ['Install','Set up once','Launch in VR'].entries()){
+        for(const [index,label] of ['Download it','Install VR','Launch in VR'].entries()){
           const text=await steps.nth(index).locator('h3').innerText();
-          assert(text===label,'Install steps out of order: '+text.slice(0,40));
+          assert(text.includes(label),'Install steps out of order: '+text.slice(0,40));
         }
-        // Each step shows the matching native launcher render, in order.
-        const shots=await page.locator('.tour-shot img').evaluateAll(images=>images.map(i=>i.getAttribute('src')));
-        assert.deepEqual(shots,['media/launcher/en-fresh.webp','media/launcher/en-found.webp','media/launcher/en-ready.webp']);
-        await steps.nth(2).locator('.tour-select').click();
-        assert(await page.locator('.tour-shot[data-shot="2"]').isVisible()&&await page.locator('.tour-shot[data-shot="0"]').isHidden(),'Tour step did not switch its screenshot');
-        assert.equal(await steps.nth(2).locator('.tour-select').getAttribute('aria-pressed'),'true');
-        await page.reload();
+        assert.deepEqual(await page.locator('.app-shot img').evaluateAll(images=>images.map(i=>i.getAttribute('src'))),['media/launcher/en-ready.webp']);
       }
       assert.equal(await page.locator('.visual-steps img').count(),0,'Old browser screenshots must not represent the installed app');
       const asset=`https://github.com/ChronoHaxx/wuwa-vr/releases/download/${release.tag}/`;
       assert.equal(await page.locator('.header-download').getAttribute('href'),asset+release.installer,'Header download must be the current installer');
       if(home){
         assert.equal(await page.locator('#release-download a.primary').getAttribute('href'),asset+release.installer,'Installer must be the primary download');
-        assert.equal(await page.locator('#release-download a').filter({hasText:'Advanced: portable ZIP'}).getAttribute('href'),asset+'WuWa-VR-Launcher.zip','Portable fallback must use the current release');
+        assert.equal(await page.locator('.other-downloads a').filter({hasText:'Advanced: portable ZIP'}).getAttribute('href'),asset+'WuWa-VR-Launcher.zip','Portable fallback must use the current release');
         assert((await steps.nth(2).innerText()).includes('Launch in VR'),'Final step must explain launching');
       } else assert((await page.locator('#start').innerText()).includes('Launch in VR'),'The guide must explain launching');
       // Readable type: no visible body text below 14px.
@@ -167,7 +181,7 @@ const server=http.createServer((req,res)=>{
         assert(stop.visible&&stop.outline,`Keyboard stop without visible focus on ${file}: ${JSON.stringify(stop)}`);
       }
     }
-    checks.push('three ordered install steps with native screenshots that switch per step; current installer/portable links; no text under 14px; keyboard order starts at skip link with visible focus');
+    checks.push('three ordered install steps and the picture of the app; current installer/portable links; no text under 14px; keyboard order starts at skip link with visible focus');
     // Usage counts (docs/TRACKING-PLAN.md): the published address served from site/, a fixture collector,
     // and navigator.webdriver masked so the live path runs. Real visitors' browsers are never automated.
     {
@@ -195,14 +209,14 @@ const server=http.createServer((req,res)=>{
       // Keep the test on the page: the tracker's click listener runs first (capture), then this cancels navigation.
       await s.tab.evaluate(()=>document.addEventListener('click',e=>{if(e.target.closest('a'))e.preventDefault();}));
       await s.tab.locator('.header-download').click();
-      await s.tab.locator('#release-download a').filter({hasText:'Advanced: portable ZIP'}).click();
+      await s.tab.locator('.other-downloads summary').click();await s.tab.locator('.other-downloads a').filter({hasText:'Advanced: portable ZIP'}).click();
       await s.tab.locator('.faq summary').first().click();await s.tab.waitForTimeout(100);
       await s.leave();await s.tab.waitForTimeout(200);
       assert.deepEqual(s.beacons.map(b=>[b.app,b.schema,b.form_factor,b.build]),s.beacons.map(()=>['wuwa-vr',1,'desktop','dev']));
       assert.deepEqual(s.events(),[
         {e:'app_loaded',p:{page:'index',lang:'en'}},
         {e:'download_clicked',p:{page:'index',lang:'en',asset:'installer',placement:'header'}},
-        {e:'download_clicked',p:{page:'index',lang:'en',asset:'portable_zip',placement:'hero'}},
+        {e:'download_clicked',p:{page:'index',lang:'en',asset:'portable_zip',placement:'page'}},
         {e:'faq_opened',p:{page:'index',lang:'en',question:'q1'}}]);
       assert.equal(s.cloudflare.length,1,'Cloudflare Web Analytics loads once, after the page');
       assert.deepEqual(await s.context.cookies(),[],'No cookies');

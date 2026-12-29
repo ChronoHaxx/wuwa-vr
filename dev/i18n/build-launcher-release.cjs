@@ -15,7 +15,9 @@ function replace(text, expression, value, label) {
 }
 function banner(text) {
   const value = `<aside class="notice" data-launcher-release><strong>Community beta:</strong> <a href="${release}">WuWa VR ${status.appVersion} · game ${status.game}</a>. ${locales.en.banner}</aside>`;
-  return text.replace(/(<main[^>]+id="main"[^>]*>)\s*(?:<aside class="notice"(?: data-launcher-release)?>([\s\S]*?)<\/aside>)?/, (_, main) => main + value);
+  // Under the page title, wherever an earlier build put it.
+  return replace(text.replace(/<aside class="notice"(?: data-launcher-release)?>[\s\S]*?<\/aside>/, ''), /<h1>[^<]*<\/h1>/,
+    /<h1>[^<]*<\/h1>/.exec(text)[0] + value, 'page title');
 }
 async function build() {
   const candidates = [root, process.env.WUWA_NODE_MODULES,

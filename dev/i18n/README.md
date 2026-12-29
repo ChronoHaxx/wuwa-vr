@@ -104,11 +104,12 @@ fonts cover needs a font too.
 
 # Site text
 
-`home/<code>.json` holds the home page in ten languages: hero, the Watch
-section, setup steps, features, first person, FAQ, limits and credits. Every
+`home/<code>.json` holds the home page in ten languages: hero, the footage
+captions, new videos, setup steps, first shortcuts, questions, limits and thanks. Every
 file must have exactly the English keys and list lengths, as plain text (the
-builder rejects markup). The Watch videos and their posters are listed in
-`dev/site-content/watch.json`, with where each poster came from.
+builder rejects markup). The new videos are not kept by hand: `dev/latest-videos.cjs` reads
+the channel's feed before each publish and every six hours, and writes
+`site/latest-videos.json` and the covers in `site/media/latest/`.
 Risk text and the feedback form come from `site/languages/<code>.js`.
 
 `launcher-release.<en|zh-Hans>.json` describe the current release for the

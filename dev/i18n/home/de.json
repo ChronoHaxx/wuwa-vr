@@ -31,90 +31,132 @@
   },
   "english": " (Englisch)",
   "hero": {
-    "eyebrow": "Community-Beta",
-    "title": "Tauche ein in Wuthering Waves",
-    "lede": "Eine kostenlose VR-Mod von Fans für Windows. Erkunde Solaris-3 in echter Größe – mit Headtracking, sichtbarem Körper in der Ego-Perspektive und Controller-Shortcuts. Basiert auf praydogs UEVR.",
-    "download": "Für Windows herunterladen",
-    "meta": "Installer {app} · Wuthering Waves {game} · Windows 10/11, 64-Bit",
-    "watch": "Laufband-Lauf ansehen",
-    "watchMeta": "1:20 · YouTube",
-    "notes": "Versionshinweise & Quellcode",
-    "portable": "Fortgeschritten: portables ZIP",
-    "previous": "Vorherige Beta · {previous}",
-    "caption": "Echtes Gameplay auf einem Reality-Runner-Laufband: Ausschnitte aus 3,8 km durch Solaris-3 in der Ego-Perspektive, in Echtzeit.",
+    "title": "Spiel Wuthering Waves in VR",
+    "lede": "Eine kostenlose Fan-Mod für Windows. Headset auf, und du stehst mittendrin.",
+    "download": "WuWa VR herunterladen",
+    "fine": "Version {app}, für Spielversion {game}. Kuro Games hat die Mod weder gemacht noch genehmigt, und wie bei jeder Mod kann dein Konto dafür gesperrt werden.",
+    "film": "Wuthering Waves, gesehen durch das Headset",
+    "mouse": "Beweg die Maus, um dich umzusehen",
+    "touch": "Wisch zur Seite, um dich umzusehen",
     "pause": "Video pausieren",
     "play": "Video abspielen",
-    "youtube": "Wird erst von YouTube (youtube-nocookie.com) geladen, wenn du es auswählst."
+    "portable": "Fortgeschritten: portables ZIP",
+    "notes": "Versionshinweise & Quellcode",
+    "previous": "Vorherige Beta · {previous}"
   },
   "risk": {
-    "link": "Hinweis zum Kontorisiko lesen"
+    "link": "Mehr über das Risiko lesen"
   },
-  "watch": {
-    "title": "In VR ansehen",
-    "lede": "Echte Headset-Aufnahmen, mit der Mod aufgezeichnet. Die Story-Videos sind in 3D: Öffne sie in der YouTube-App auf deinem Headset, um die Tiefe zu sehen.",
-    "noSpoilers": "Ohne Spoiler",
-    "spoilers": "Story-Videos zu 3.7 anzeigen (Spoiler)",
-    "spoilerNote": "Die ganze Story von 3.7 in vier Teilen, dazu das Finale in 25 Minuten. Enthält Story-Spoiler.",
-    "channel": "Alle Videos und Shorts auf YouTube",
-    "privacy": "Ein Video lädt erst von YouTube (youtube-nocookie.com), wenn du es auswählst."
+  "nav": {
+    "videos": "Videos",
+    "start": "So geht's los",
+    "questions": "Fragen",
+    "guide": "Ganze Anleitung"
+  },
+  "inside": {
+    "title": "So sieht es von innen aus",
+    "text": "Das alles ist mit der Mod im Headset aufgenommen. Hier siehst du nur das Bild für ein Auge, ganz flach. In VR ist es rund um dich herum und hat Tiefe.",
+    "clips": [
+      "Lily, ganz nah.",
+      "Anna, in ihrem Charaktertest.",
+      "Hsin, mitten im Kampf.",
+      "Schwertflug in der Ego-Perspektive. Setz dich dafür lieber hin.",
+      "Mit dem Motorrad über die Klippe."
+    ]
+  },
+  "videos": {
+    "title": "Neue Videos",
+    "text": "Die längeren sind in 3D, wenn du sie in der YouTube-App auf deinem Headset öffnest.",
+    "all": "Alles auf YouTube",
+    "spoilers": "Story-Spoiler ({version})",
+    "shorts": "Kurze Videos"
   },
   "start": {
-    "title": "Installieren, dann In VR starten",
-    "lede": "Der Launcher ist ein einziger Bildschirm: eine Überschrift, die sagt, was als Nächstes kommt, In VR starten und Ohne VR spielen, dann Spiel, VR-Mod und Headset. Deine Auswahl wird gespeichert, und Python oder andere Tools brauchst du nicht.",
+    "title": "So geht's los",
     "steps": [
-      "Führe WuWa-VR-Setup.exe aus und öffne dann WuWa VR über das Startmenü. Die erste Installation der VR-Mod braucht Internet.",
-      "Der Launcher findet deine Steam- oder offizielle Kuro-Launcher-Installation. Lies den Hinweis zum Kontorisiko und wähle VR installieren. Epic wird noch nicht unterstützt.",
-      "Starte deine Headset-Software oder wähle unter Headset den mitgelieferten Simulator. Wähle In VR starten und bestätige die Windows-Berechtigung; vier einfache Schritte führen dich in VR."
+      {
+        "name": "Herunterladen und öffnen.",
+        "text": "Windows warnt dich vielleicht, weil der Installer nicht signiert ist. Lade ihn nur hier oder auf unserer GitHub-Seite herunter."
+      },
+      {
+        "name": "Klick auf „VR installieren“.",
+        "text": "Die App findet dein Spiel von allein, egal ob über Steam oder den Kuro-Launcher."
+      },
+      {
+        "name": "Starte dein Headset und klick auf „In VR starten“.",
+        "text": "Einen Moment später ist das Spiel um dich herum."
+      }
     ],
-    "shots": [
-      "Der Launcher beim ersten Start, bevor die VR-Mod installiert ist.",
-      "Spiel gefunden und Hinweis zum Kontorisiko sichtbar, bereit zur Installation der VR-Mod.",
-      "Bereit zum Spielen: In VR starten und Ohne VR spielen über den Zeilen Spiel, VR-Mod und Headset."
-    ],
-    "caption": "Echte Launcher-Ansichten, von der App auf Deutsch gerendert. Deine Pfade und deine Runtime sehen anders aus.",
-    "controls": "Im Spiel öffnet L3 + R3 das WuWa-VR-Menü. Die vollständigen UEVR-Einstellungen: HUD → Weitere Einstellungen → Alle Einstellungen (klassisches UEVR-Menü).",
-    "guide": "Vollständige Anleitung zu Einrichtung, Updates und Fehlerbehebung",
-    "names": [
-      "Installieren",
-      "Einmal einrichten",
-      "In VR starten"
-    ]
+    "need": "Du brauchst einen Gaming-PC mit Windows, ein VR-Headset, das mit deinem PC funktioniert, und einen Controller. Am besten klappt es mit einem Xbox-Controller.",
+    "other": "Andere Downloads",
+    "shot": "Die WuWa VR App: ein Knopf, der das Spiel in VR startet, darunter dein Spiel, die VR-Mod und dein Headset",
+    "caption": "Das ist die ganze App."
   },
-  "features": {
-    "title": "Zum Spielen gemacht, nicht nur zum Anschauen",
+  "first": {
+    "title": "Drei Dinge für den Anfang",
+    "held": "gedrückt halten",
     "items": [
-      [
-        "Stereo-VR und Headtracking",
-        "Echte Tiefe in OpenXR-Headsets. Menüs und HUD bleiben nutzbar; die Oberfläche lässt sich verschieben, skalieren oder ausblenden."
-      ],
-      [
-        "Für den Controller",
-        "Shortcuts für Xbox, PlayStation (experimentell), VR-Controller und die Tastatur. Halte L3 oder LT + RT, und eine Karte zeigt, was jede Taste tut."
-      ],
-      [
-        "Körper in der Ego-Perspektive",
-        "Sieh Hände und Outfit deiner Figur bei ausgeblendetem Kopf. Animationsfolgen optional, mit eingebautem Komfortmodus."
-      ],
-      [
-        "Freie Kameras",
-        "Freecam-, Drohnen-, Flugzeug- und Akro-Ansichten zum Erkunden und für Screenshots. Experimentell."
-      ],
-      [
-        "6DOF-Fenster",
-        "Ein optionaler Fenstermodus, der das Spiel in deinen Raum stellt. Nach der Arbeit von Elliott Tate."
-      ],
-      [
-        "Beide Augen stimmen",
-        "Ferne Bäume, Objekte und indirektes Licht stimmen in beiden Augen überein, sodass die Welt wie eine Szene wirkt."
-      ]
+      "zeigt alle Kürzel auf einer Karte vor dir",
+      "wechselt in die Ego-Perspektive. Schau nach unten, das sind deine Hände",
+      "öffnet das VR-Menü, mit der Seite „Hilfe“, falls sich etwas komisch anfühlt"
+    ],
+    "sticks": "L3 und R3 heißt: den linken oder rechten Stick reindrücken.",
+    "all": "Alle Tasten"
+  },
+  "faq": {
+    "title": "Fragen",
+    "items": [
+      {
+        "q": "Kann ich dafür gesperrt werden?",
+        "a": "Ja, das kann passieren. Die Mod greift in das laufende Spiel ein, und der Anti-Cheat kann das bemerken. Niemand kann dir versprechen, dass dein Konto sicher ist. Nimm also nur eins, auf das du verzichten könntest.",
+        "links": [
+          "Mehr zum Risiko"
+        ]
+      },
+      {
+        "q": "Läuft es mit meinem Headset?",
+        "a": "Wenn du damit PC-VR-Spiele spielen kannst, wahrscheinlich schon. Ich spiele mit einer Bigscreen Beyond über SteamVR. Mit einer Quest Pro wurde es auch schon gespielt, über SteamVR und Virtual Desktop. Gerade kein Headset da? Die App hat einen Simulator, der VR auf deinem Monitor zeigt.",
+        "links": []
+      },
+      {
+        "q": "Steam, Kuro-Launcher oder Epic?",
+        "a": "Steam und der Kuro-Launcher. Epic geht noch nicht. Spielversion {game} wurde bisher nur mit dem Kuro-Launcher ausprobiert, also sag mir gern, wie es auf Steam läuft.",
+        "links": []
+      },
+      {
+        "q": "Verändert die Mod mein Spiel?",
+        "a": "Nein, deine Spieldateien bleiben, wie sie sind. Du kannst jederzeit auf „Ohne VR spielen“ klicken, und alles ist wieder normal.",
+        "links": []
+      },
+      {
+        "q": "Wie werde ich sie wieder los?",
+        "a": "In der App: „Fehlerbehebung“, „Weitere Optionen“, „Deinstallation vorbereiten“. Danach entfernst du WuWa VR in den Windows-Einstellungen wie jede andere App.",
+        "links": []
+      },
+      {
+        "q": "Irgendwas sieht falsch aus. Was jetzt?",
+        "a": "Schau zuerst bei den Lösungen in der Anleitung nach. Wenn es da nicht steht, erzähl mir davon, aber bitte ohne Story-Spoiler.",
+        "links": [
+          "Lösungen in der Anleitung",
+          "Erzähl mir davon"
+        ]
+      }
     ]
   },
-  "firstPerson": {
-    "title": "Ego-Perspektive, bis zur Idle-Animation",
-    "text": "Schau nach unten, und deine Figur ist da: Hände, Outfit und Idle-Animationen in echter Größe. Blende die Kopfknochen aus und behalte den Körper, oder folge der vollen Animation für eine lebendigere Sicht.",
-    "caption": "Ein Auge aus dem Headset-Spiegel, aufgenommen am 26. September 2026 mit einer Quest Pro über SteamVR.",
-    "cta": "Eigene Clips in hoher Auflösung aufnehmen",
-    "ctaText": "Schritt für Schritt: Ego-Perspektive, sauberes Bild und der eingebaute Recorder."
+  "limits": {
+    "title": "Was geht noch nicht?",
+    "items": [
+      "Manche Szenen und Dialoge bleiben beim Laden hängen, und flache Menüs können einen bewegten Hintergrund zeigen.",
+      "Die Aktualisierung des HUD-Seitenverhältnisses ist unzuverlässig; manche NPC-Beleuchtung, Spiegelungen und Nebel müssen noch getestet werden."
+    ],
+    "recovery": "Probleme und Schritte zur Fehlerbehebung"
+  },
+  "thanks": {
+    "title": "Wer das möglich gemacht hat",
+    "text": "Ich bin ChronoHax. Ich mache das in meiner Freizeit, und es baut auf der Arbeit anderer auf: auf UEVR von praydog und allen, die dabei geholfen haben, und auf früheren VR-Projekten zu Wuthering Waves von mirudo2 (polar), SannpoKun, markmon, Indath, endlessfalls und Elliott Tate. Wuthering Waves gehört Kuro Games.",
+    "credits": "Alle Mitwirkenden und Lizenzen",
+    "code": "Der Code auf GitHub",
+    "support": "Spendier mir einen Kaffee, wenn du magst"
   },
   "pad": {
     "title": "Controller-Kürzel",
@@ -128,68 +170,6 @@
     "uevr": "Bei geöffnetem WuWa-VR-Menü",
     "image": "Als Bild speichern",
     "all": "Alle Kürzel"
-  },
-  "faq": {
-    "title": "Fragen",
-    "items": [
-      [
-        "Läuft es mit Wuthering Waves {game}?",
-        "Ja: Version {app} ist für {game} gemacht. HUD, Menüs, Stereo-Leinwand und Mono-Kino wurden mit der Version aus dem offiziellen Kuro-Launcher im Headset gespielt. Die Steam-Version von {game} wurde noch nicht ausprobiert; sag uns gern, wie es läuft. Ein großes Spiel-Update kann die VR-Ansicht kaputt machen, bis ein neues WuWa VR erscheint. Nutze bis dahin „Ohne VR spielen“."
-      ],
-      [
-        "Welche Headsets funktionieren?",
-        "WuWa VR nutzt OpenXR. Gespielt wurde es auf einer Bigscreen Beyond über SteamVR und auf einer Quest Pro über SteamVR und über Virtual Desktop, mit einem Xbox-Controller. Andere OpenXR-Headsets sollten ebenfalls funktionieren. Mit dem mitgelieferten Simulator kannst du es auf einem normalen Bildschirm ausprobieren."
-      ],
-      [
-        "Steam, Kuro-Launcher oder Epic?",
-        "Steam und der offizielle Kuro-Launcher werden unterstützt. Epic noch nicht."
-      ],
-      [
-        "Kann mein Konto eingeschränkt werden?",
-        "Ja, das ist möglich. Die Mod wird in das Spiel injiziert, und Anti-Cheat kann das erkennen. Kuro Games hat sie nicht genehmigt. Lies vor der Installation den Risikohinweis."
-      ],
-      [
-        "Windows warnt vor dem Installer. Ist das normal?",
-        "Der Installer ist nicht signiert, daher kann SmartScreen warnen. Lade ihn nur aus dem GitHub-Release des Projekts und vergleiche die SHA-256-Prüfsumme. Schalte niemals Virenschutz oder Anti-Cheat ab."
-      ],
-      [
-        "Wie funktionieren Updates?",
-        "Die App sucht selbst nach Updates und fragt vor dem Neustart. Startet sie bei geschlossenem Spiel, installiert sie ein neueres VR-Paket für deine Spielversion selbst, und Vorher installierte Version verwenden unter Fehlerbehebung → Weitere Optionen bringt dich zum alten zurück."
-      ],
-      [
-        "Werden Spieldateien verändert?",
-        "Nein. Der Launcher lässt die Spieldateien in Ruhe; die VR-Mod wird beim Start injiziert."
-      ],
-      [
-        "Wie deinstalliere ich?",
-        "Verwende in der App Fehlerbehebung → Weitere Optionen → Deinstallation vorbereiten und entferne WuWa VR dann unter Windows-Einstellungen → Apps. Deine UEVR-Einstellungen werden auf den Stand vor der Mod zurückgesetzt; Sicherungen und Aufnahmen bleiben, bis du sie löschst."
-      ],
-      [
-        "Ist es kostenlos?",
-        "Ja. Es ist ein kostenloses Fanprojekt, und der Launcher ist Open Source unter MIT. Unterstützung auf Ko-fi ist freiwillig und kauft keine Garantien."
-      ]
-    ]
-  },
-  "limits": {
-    "title": "Bekannte Einschränkungen",
-    "items": [
-      "Manche Szenen und Dialoge bleiben beim Laden hängen, und flache Menüs können einen bewegten Hintergrund zeigen.",
-      "Die Aktualisierung des HUD-Seitenverhältnisses ist unzuverlässig; manche NPC-Beleuchtung, Spiegelungen und Nebel müssen noch getestet werden."
-    ],
-    "recovery": "Probleme und Schritte zur Fehlerbehebung"
-  },
-  "open": {
-    "title": "Open Source, überprüfbare Downloads",
-    "text": "Der Desktop-Launcher ist Open Source unter MIT, und unsere Mod-Änderungen sind öffentlich. Jedes Release enthält den passenden Quellcode und SHA-256-Prüfsummen.",
-    "launcher": "Launcher-Quellcode",
-    "mod": "Mod-Änderungen",
-    "release": "Prüfsummen dieses Releases"
-  },
-  "credits": {
-    "title": "Auf der Arbeit der Community aufgebaut",
-    "text": "WuWa VR baut auf der Arbeit von praydog und den UEVR-Mitwirkenden, mirudo2 (polar), SannpoKun, Indath, endlessfalls und Elliott Tate auf.",
-    "more": "Mitwirkende und Lizenzen",
-    "support": "Auf Ko-fi unterstützen"
   },
   "languagesPage": {
     "title": "Sprachen",

@@ -17,7 +17,8 @@ const CONTENT = path.join(__dirname, 'site-content');
 const esc = L.escape, codes = L.languages.map(([code]) => code);
 const TAG = /<(\/?)(strong|code|em|a)(\s[^>]*)?>/g, HREF = /href="([^"]*)"/g, FIELD = /\{(version|tag|game)\}/g;
 const base = 'https://chronohaxx.github.io/wuwa-vr/';
-const arrow = '<svg class="icon arrow" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 12h13m0 0-5-5m5 5-5 5"/></svg>';
+// The contents list beside the text (above it on a phone).
+const contents = (label, items) => `<nav class="toc" aria-label="${label}"><ul>${items.map(([id, title]) => `<li><a href="#${id}">${title}</a></li>`).join('')}</ul></nav>`;
 
 const load = code => {
   const file = path.join(SOURCES, code + '.json');
@@ -67,13 +68,12 @@ function guidePage(code) {
   const shot = `media/launcher/${code}-ready.webp`, size = webpSize(shot);
   const sections = [['start', t('start.title')], ['controls', t('controls.title')], ['updates', t('updates.title')],
     ['recovery', t('recovery.title')], ['recording', t('recording.title')]];
-  const body = `<header class="page-hero"><p class="eyebrow"><span class="pill">${esc(chrome.guide)}</span><span>${t('subtitle')}</span></p>
-<h1>${t('title')}</h1><p class="lede">${t('intro')}</p>
-<nav class="chips" aria-label="${esc(plain('nav.label'))}">${sections.map(([id, title]) => `<a href="#${id}">${title}</a>`).join('')}</nav></header>
-<aside class="notice risk"><p>${t('notice')}</p></aside>
+  const body = `<header class="page-hero"><h1>${t('title')}</h1><p class="lede">${t('intro')}</p><p class="page-version">${t('subtitle')}</p></header>
+<div class="guide-grid">${contents(esc(plain('nav.label')), sections)}
+<div class="guide-content"><aside class="notice risk"><p>${t('notice')}</p></aside>
 <section id="start" class="doc-section"><h2>${t('start.title')}</h2>
 <div class="doc-split"><div><p>${t('screen.body')}</p><ul class="doc-list"><li>${t('screen.game')}</li><li>${t('screen.mod')}</li><li>${t('screen.headset')}</li></ul><p class="small">${t('screen.parts')}</p></div>
-<figure class="doc-shot"><a href="${prefix}${shot}"><img src="${prefix}${shot}" width="${size.width}" height="${size.height}" loading="lazy" decoding="async" alt="${esc(home.start.shots[2])}"></a></figure></div>
+<figure class="doc-shot"><a href="${prefix}${shot}"><img src="${prefix}${shot}" width="${size.width}" height="${size.height}" loading="lazy" decoding="async" alt="${esc(home.start.shot)}"></a></figure></div>
 <p>${t('launch.steps')}</p><p>${t('launch.close')}</p><p>${t('launch.flat')}</p></section>
 <section id="controls" class="doc-section"><h2>${t('controls.title')}</h2><p>${t('controls.intro')}</p>
 ${pad.block({code, dir, copy: home.pad, prefix})}
@@ -85,13 +85,13 @@ ${pad.block({code, dir, copy: home.pad, prefix})}
 <ul class="doc-list">${['stuck', 'close', 'controller', 'hud', 'menu', 'report'].map(k => `<li>${t('recovery.' + k)}</li>`).join('')}</ul>
 <details><summary>${t('uninstall.summary')}</summary><p>${t('uninstall.body')}</p></details></section>
 <section id="recording" class="doc-section"><h2>${t('recording.title')}</h2><p>${t('recording.body')}</p><p>${t('recording.limits')}</p></section>
-<p class="section-foot"><a class="card-link" href="${prefix}reference.html" hreflang="en"><strong>${t('reference.link')}</strong>${arrow}</a></p>`;
+<p class="section-foot"><a href="${prefix}reference.html" hreflang="en">${t('reference.link')}</a></p></div></div>`;
   const languageHref = other => other === 'en' ? `${prefix}guide.html` : `${prefix}l/${other}-guide.html`;
   const links = [[code === 'en' ? 'index.html' : `${prefix}l/${code}.html`, chrome.home], [languageHref(code), chrome.guide],
-    [`${prefix}record.html`, chrome.capture], [`${prefix}feedback.html`, chrome.feedback]];
+    [`${prefix}record.html`, chrome.capture], [code === 'en' ? 'feedback.html' : `${prefix}l/${code}-feedback.html`, chrome.feedback]];
   const head = L.head({lang: code, title: `${plain('title')} — WuWa VR`, description: plain('intro'), prefix});
   return `<!doctype html><html lang="${code}" dir="${dir}">${head}<body><a class="skip" href="#main">${esc(chrome.skip)}</a>` +
-    `${L.header({lang: code, prefix, labels: chrome, links, languageHref})}<main class="wrap page doc-page" id="main" data-guide="${code}">${body}</main>` +
+    `${L.header({lang: code, prefix, labels: chrome, links, languageHref, current: languageHref(code)})}<main class="wrap page doc-page" id="main" data-guide="${code}">${body}</main>` +
     `${L.footer({prefix, labels: chrome, lang: code})}</body></html>\n`;
 }
 
@@ -129,15 +129,20 @@ async function referencePage() {
     return local(html, '');
   }
   const copy = JSON.parse(fs.readFileSync(path.join(HOME, 'en.json'), 'utf8')).pad;
-  const filter = '<div class="control-filter" hidden><label for="control-search">FIND A SHORTCUT</label><input id="control-search" type="search" placeholder="HUD, camera, acro, L3…" autocomplete="off"><button id="clear-search" class="reset-button" type="button">Clear</button></div><p id="control-count" role="status" aria-live="polite"></p>';
+  const filter = '<div class="control-filter" hidden><label for="control-search">Find a shortcut</label><input id="control-search" type="search" placeholder="HUD, camera, acro, L3…" autocomplete="off"><button id="clear-search" class="reset-button" type="button">Clear</button></div><p id="control-count" role="status" aria-live="polite"></p>';
   const chapters = [['visual-controls', 'Controller images'], ['controls', 'All shortcuts'], ['comfort', 'HUD and camera comfort'], ['recovery', 'Known issues and recovery']];
-  const body = `<header class="page-hero"><p class="eyebrow"><span class="pill">Reference</span><span>English</span></p><h1>Reference</h1>
-<p class="lede">Every shortcut with a search, the comfort settings and known issues, in more depth than the <a href="guide.html">player guide</a>, which is in ten languages.</p>
-<nav class="chips" aria-label="Reference sections">${chapters.map(([id, title]) => `<a href="#${id}">${title}</a>`).join('')}</nav></header>
+  // A long chapter opens with links to its own parts.
+  const chapter = (id, title, html, before = '') => {
+    const parts = [...html.matchAll(/<h3 id="([^"]+)">([\s\S]*?)<\/h3>/g)].map(m => [m[1], m[2]]);
+    return `<section id="${id}"><h2>${title}</h2>${before}${parts.length > 3 ? `<ul class="chapter-parts" aria-label="${title}">${parts.map(([part, name]) => `<li><a href="#${part}">${name}</a></li>`).join('')}</ul>` : ''}${html}</section>`;
+  };
+  const body = `<header class="page-hero"><h1>Reference</h1>
+<p class="lede">Every shortcut with a search, the comfort settings and known issues, in more depth than the <a href="guide.html">player guide</a>, which is in ten languages.</p></header>
+<div class="guide-grid">${contents('Reference sections', chapters)}
 <div class="guide-content">${pad.renderGuide({copy})}
-<section id="controls"><h2>All shortcuts</h2>${filter}${render('controls.md', true)}</section>
-<section id="comfort"><h2>HUD and camera comfort</h2>${render('comfort.md')}</section>
-<section id="recovery"><h2>Known issues and recovery</h2>${render('troubleshooting.md')}</section></div>`;
+${chapter('controls', 'All shortcuts', render('controls.md', true), filter)}
+${chapter('comfort', 'HUD and camera comfort', render('comfort.md'))}
+${chapter('recovery', 'Known issues and recovery', render('troubleshooting.md'))}</div></div>`;
   return L.shell('Reference', 'Every WuWa VR shortcut with a search, HUD and camera comfort settings, and known issues with what to do.', body);
 }
 

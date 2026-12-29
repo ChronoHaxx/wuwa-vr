@@ -44,7 +44,7 @@ function verify() {
     assert(description.includes('Windows') && description.includes(file.includes('zh-Hans') ? '社区测试版' : 'community beta'), file);
     assert(!/3\.7/.test(title + description), file);
     assert.deepEqual(managedValues(html, /<meta property="og:image" content="([^"]+)">/g),
-      [metadata.baseUrl + 'media/run-poster.jpg']);
+      [metadata.baseUrl + 'media/share.jpg']);
   }
 }
 function verifyReleaseSections() {

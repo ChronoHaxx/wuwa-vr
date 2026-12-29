@@ -68,7 +68,7 @@ const server = http.createServer((req, res) => {
       assert.equal(await page.locator('#release-download a.primary').getAttribute('href'), `https://github.com/ChronoHaxx/wuwa-vr/releases/download/${tag}/WuWa-VR-Setup.exe`);
       assert.equal(await page.locator('#start .launcher-steps > li').count(), 3);
       assert.equal(await page.locator('#launcher-version-note').count(), 0, 'Obsolete portable-guide note remains: ' + code);
-      assert(await page.locator(`.tour-shot img[src$="launcher/${code}-ready.webp"]`).count() === 1, 'Launcher screenshots are not in the page language: ' + code);
+      assert(await page.locator(`.app-shot img[src$="launcher/${code}-ready.webp"]`).count() === 1, 'Launcher screenshots are not in the page language: ' + code);
     }
     checks.push('eight other locales carry the current installer, three steps and launcher screenshots in their own language');
     const plain = await browser.newContext({javaScriptEnabled: false, viewport: {width: 390, height: 844}});

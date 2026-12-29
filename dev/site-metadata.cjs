@@ -29,7 +29,7 @@ const entryPages = {
     description: '免费的非官方《鸣潮》VR Windows 社区测试版。简体中文指南介绍启动器安装与更新、头显运行时选择、手柄快捷键、已知问题及账号风险。'
   }
 };
-const sharePoster = 'media/run-poster.jpg';
+const sharePoster = 'media/share.jpg';
 function canonicalUrl(file) {
   if (!pages.includes(file)) throw Error('Not a public content page: ' + file);
   return baseUrl + (file === 'index.html' ? '' : file);
@@ -78,8 +78,8 @@ function updateHtml(file, html) {
   ];
   if (entryPages[file]) {
     const alt = file === 'l/zh-Hans.html'
-      ? '在跑步机上以第一人称穿越索拉里斯-3 的实机画面：天空中的环形平台。'
-      : 'First-person gameplay from a treadmill walk across Solaris-3: a ring platform above the clouds.';
+      ? '头显中的实机画面：夜晚的庆典街道，灯笼与盛开的樱花树。'
+      : 'Gameplay recorded in a headset: a festival street at night, with lanterns and cherry trees in bloom.';
     tags.push(`<meta property="og:image" content="${baseUrl + sharePoster}">`,
       `<meta property="og:image:alt" content="${escape(alt)}">`,
       `<meta name="twitter:image" content="${baseUrl + sharePoster}">`,

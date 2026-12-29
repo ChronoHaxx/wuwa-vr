@@ -56,12 +56,13 @@ def problems():
         for name in re.findall(r'<strong>([^<]*)</strong> page', text):
             if name not in pages:
                 out.append(f'en {path}: the menu has no page "{name}"')
-    # The home page's way to the classic menu, page by page.
-    path_to_classic = ['HUD', 'More settings', 'All settings (classic UEVR menu)']
+    # The home page names the app's buttons: Install VR, Launch in VR, Play without VR, and the way to the uninstaller.
     for lang in ['en'] + LANGS:
-        shown = read(f'mod/localization/wuwa/{lang}.json')['strings']
-        said = read(f'dev/i18n/home/{lang}.json')['start']['controls']
-        out += [f'{lang} home page start.controls: no "{shown[name]}"' for name in path_to_classic if shown[name] not in said]
+        shown, home = read(f'launcher/native/locales/{lang}.json'), read(f'dev/i18n/home/{lang}.json')
+        steps, answers = [step['name'] for step in home['start']['steps']], [item['a'] for item in home['faq']['items']]
+        for key, said in [('install', steps[1]), ('launch', steps[2]), ('playFlat', answers[3]), ('troubleshooting', answers[4]), ('prepareUninstall', answers[4])]:
+            if shown[key] not in said:
+                out.append(f'{lang} home page: no "{shown[key]}" ({key}) in "{said[:60]}"')
     for lang in LANGS:
         m, l, g = read(f'mod/localization/wuwa/{lang}.json')['strings'], dict(texts(read(f'launcher/native/locales/{lang}.json'))), \
             dict(texts(read(f'dev/i18n/guide/{lang}.json')))

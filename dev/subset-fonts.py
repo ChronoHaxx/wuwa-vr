@@ -7,8 +7,8 @@ Wuthering Waves ships these with its Kuro SDK (Client/Binaries/Win64/ThirdParty/
   Kanit Medium  - the wide geometric sans of the game's Latin UI text (OFL 1.1, Cadson Demak)
   SUITE Bold    - the game's Korean UI font (OFL 1.1, Sunn)
 Only these two are used: the SDK's Lagu Sans, Arphic and Motoya fonts are commercial and stay out.
-Kanit is cut to Latin; SUITE to the Hangul in the Korean home page copy (other Hangul falls back to
-the system font). Name tables are kept, so each file carries its copyright and licence.
+Kanit is cut to Latin; SUITE to the Hangul in the Korean home page and player guide (other Hangul falls back
+to the system font). Name tables are kept, so each file carries its copyright and licence.
 Needs fontTools with brotli (Anaconda has both).
 """
 import hashlib
@@ -25,7 +25,7 @@ LATIN = "U+0020-007E,U+00A0-024F,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+1E00-1EFF,U+
 
 
 def korean_text():
-    data = json.loads((ROOT / "dev/i18n/home/ko.json").read_text(encoding="utf-8"))
+    data = [json.loads((ROOT / f"dev/i18n/{part}/ko.json").read_text(encoding="utf-8")) for part in ("home", "guide")]
     chars = set()
 
     def walk(value):

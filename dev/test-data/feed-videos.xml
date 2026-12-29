@@ -1,0 +1,735 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns:yt="http://www.youtube.com/xml/schemas/2015" xmlns:media="http://search.yahoo.com/mrss/" xmlns="http://www.w3.org/2005/Atom">
+ <link rel="self" href="http://www.youtube.com/feeds/videos.xml?playlist_id=UULFS96-ntaLcVQo437H8zwweQ"/>
+ <id>yt:playlist:UULFS96-ntaLcVQo437H8zwweQ</id>
+ <yt:playlistId>UULFS96-ntaLcVQo437H8zwweQ</yt:playlistId>
+ <yt:channelId>UCS96-ntaLcVQo437H8zwweQ</yt:channelId>
+ <title>Videos</title>
+ <author>
+  <name>ChronoHax</name>
+  <uri>https://www.youtube.com/channel/UCS96-ntaLcVQo437H8zwweQ</uri>
+ </author>
+ <published>2021-10-13T07:10:08+00:00</published>
+ <entry>
+  <id>yt:video:DqYi-y8VS6E</id>
+  <yt:videoId>DqYi-y8VS6E</yt:videoId>
+  <yt:channelId>UCS96-ntaLcVQo437H8zwweQ</yt:channelId>
+  <title>What it's like to stand inside Wuthering Waves (VR)</title>
+  <link rel="alternate" href="https://www.youtube.com/watch?v=DqYi-y8VS6E"/>
+  <author>
+   <name>ChronoHax</name>
+   <uri>https://www.youtube.com/channel/UCS96-ntaLcVQo437H8zwweQ</uri>
+  </author>
+  <published>2026-12-29T16:00:20+00:00</published>
+  <updated>2026-12-29T18:58:56+00:00</updated>
+  <media:group>
+   <media:title>What it's like to stand inside Wuthering Waves (VR)</media:title>
+   <media:content url="https://www.youtube.com/v/DqYi-y8VS6E?version=3" type="application/x-shockwave-flash" width="640" height="390"/>
+   <media:thumbnail url="https://i1.ytimg.com/vi/DqYi-y8VS6E/hqdefault.jpg" width="480" height="360"/>
+   <media:description>64 seconds of what it's like inside.
+
+Filmed before version 4.0 of the game, with WuWa VR, a free fan-made mod: https://chronohaxx.github.io/wuwa-vr/
+The mod's page says which game version it supports.
+Music: made for this video. Wuthering Waves belongs to Kuro Games; this is a fan project and not connected with them.
+
+#wutheringwaves #wuwa #vr</media:description>
+   <media:community>
+    <media:starRating count="0" average="0.00" min="1" max="5"/>
+    <media:statistics views="1"/>
+   </media:community>
+  </media:group>
+ </entry>
+ <entry>
+  <id>yt:video:3nn-Au5w9ds</id>
+  <yt:videoId>3nn-Au5w9ds</yt:videoId>
+  <yt:channelId>UCS96-ntaLcVQo437H8zwweQ</yt:channelId>
+  <title>She eats the apples mid-juggle 🍎 Wuthering Waves in VR (3D)</title>
+  <link rel="alternate" href="https://www.youtube.com/watch?v=3nn-Au5w9ds"/>
+  <author>
+   <name>ChronoHax</name>
+   <uri>https://www.youtube.com/channel/UCS96-ntaLcVQo437H8zwweQ</uri>
+  </author>
+  <published>2026-11-03T18:00:25+00:00</published>
+  <updated>2026-12-20T14:45:42+00:00</updated>
+  <media:group>
+   <media:title>She eats the apples mid-juggle 🍎 Wuthering Waves in VR (3D)</media:title>
+   <media:content url="https://www.youtube.com/v/3nn-Au5w9ds?version=3" type="application/x-shockwave-flash" width="640" height="390"/>
+   <media:thumbnail url="https://i4.ytimg.com/vi/3nn-Au5w9ds/hqdefault.jpg" width="480" height="360"/>
+   <media:description>At the Waking Moon Festival in Mengzhou, a street performer juggles apples, and takes a bite between throws.
+Full VR at dusk, game UI hidden. Game sound only.
+3D side by side: in the YouTube app on a VR headset it plays in 3D.
+
+Play it in VR yourself, free and open source:
+https://chronohaxx.github.io/wuwa-vr/
+Also listed on UnflatVR: https://unflatvr.com/game/pcvr/wuwa-vr-chronohaxx/
+
+Setup
+Mod: WuWa VR community beta 1.2.6 (latest at the link above)
+Game: Wuthering Waves 3.7, PC
+Headset: Bigscreen Beyond
+GPU: RTX 3080
+Recorded from the headset view.
+
+#WutheringWaves #WuWa #VR</media:description>
+   <media:community>
+    <media:starRating count="2" average="5.00" min="1" max="5"/>
+    <media:statistics views="34"/>
+   </media:community>
+  </media:group>
+ </entry>
+ <entry>
+  <id>yt:video:QkO7uGlnqf4</id>
+  <yt:videoId>QkO7uGlnqf4</yt:videoId>
+  <yt:channelId>UCS96-ntaLcVQo437H8zwweQ</yt:channelId>
+  <title>[3.7 Spoilers] The Wuthering Waves 3.7 finale in 25 minutes, in VR (3D)</title>
+  <link rel="alternate" href="https://www.youtube.com/watch?v=QkO7uGlnqf4"/>
+  <author>
+   <name>ChronoHax</name>
+   <uri>https://www.youtube.com/channel/UCS96-ntaLcVQo437H8zwweQ</uri>
+  </author>
+  <published>2026-11-02T20:00:20+00:00</published>
+  <updated>2026-12-20T15:18:14+00:00</updated>
+  <media:group>
+   <media:title>[3.7 Spoilers] The Wuthering Waves 3.7 finale in 25 minutes, in VR (3D)</media:title>
+   <media:content url="https://www.youtube.com/v/QkO7uGlnqf4?version=3" type="application/x-shockwave-flash" width="640" height="390"/>
+   <media:thumbnail url="https://i2.ytimg.com/vi/QkO7uGlnqf4/hqdefault.jpg" width="480" height="360"/>
+   <media:description>⚠️ 3.7 STORY SPOILERS: the whole 3.7 story, ending included.
+
+The big story moments of the Wuthering Waves 3.7 finale (Parts 2 to 4), played in VR, in 25 minutes: Suoming and Hsin, from the Heart of Bloom to the Waking Moon Festival. The full playthrough is on the channel.
+With my commentary (English captions: press CC).
+The sketch in the corner is me: my avatar, moving with my voice.
+3D side by side: in the YouTube app on a VR headset it plays in 3D.
+
+Play it in VR yourself, free and open source:
+https://chronohaxx.github.io/wuwa-vr/
+Also listed on UnflatVR: https://unflatvr.com/game/pcvr/wuwa-vr-chronohaxx/
+
+Setup
+Mod: WuWa VR community beta 1.2.6 (latest at the link above)
+Game: Wuthering Waves 3.7, PC
+Headset: Bigscreen Beyond
+GPU: RTX 3080
+Recorded from the headset view: fights and exploring in full VR, most dialogue on the stereo screen (the flat game picture, in 3D). Nothing steadied or cropped: the whole view, as seen in the headset.
+Music in the opening: Suhsin's boss theme, from the game.
+
+0:00 Cold open
+0:37 After you all died
+1:12 Left behind in that rain
+1:59 Begone, fiend
+3:33 Nervous and lost
+4:10 Into her past
+4:43 Cue the epic soundtrack
+6:32 They all believe in you
+7:31 No reflection
+8:31 I tried everything
+8:46 I caused Its death
+9:39 If I gave myself up
+10:05 My responsibility as Arbiter
+10:15 Will you betray their hopes?
+10:31 Open it
+11:06 The boss arrives
+11:59 Suhsin the Inevitable
+12:39 The chase
+13:15 Hsin, I am sorry
+14:37 Go. Walk forward.
+15:35 The Moon Fox has come
+15:57 Suhsin's ultimate
+17:53 She's charging up something
+18:30 The full weight of my power
+19:51 This is civilization
+21:16 A Sentinel like no other
+21:38 What I want most
+22:27 Speaking to myself
+22:59 The last time I cried
+24:06 Thanks for watching
+
+#WutheringWaves #WuWa #VR
+
+Controller model: &quot;Low Poly Controller&quot; by Ginsta (poly.pizza), CC BY 3.0</media:description>
+   <media:community>
+    <media:starRating count="1" average="5.00" min="1" max="5"/>
+    <media:statistics views="17"/>
+   </media:community>
+  </media:group>
+ </entry>
+ <entry>
+  <id>yt:video:z8g6Uit85pE</id>
+  <yt:videoId>z8g6Uit85pE</yt:videoId>
+  <yt:channelId>UCS96-ntaLcVQo437H8zwweQ</yt:channelId>
+  <title>[3.7 Spoilers] The Wuthering Waves 3.7 finale in 25 minutes, in VR (3D, no commentary)</title>
+  <link rel="alternate" href="https://www.youtube.com/watch?v=z8g6Uit85pE"/>
+  <author>
+   <name>ChronoHax</name>
+   <uri>https://www.youtube.com/channel/UCS96-ntaLcVQo437H8zwweQ</uri>
+  </author>
+  <published>2026-11-02T19:55:02+00:00</published>
+  <updated>2026-12-20T14:58:15+00:00</updated>
+  <media:group>
+   <media:title>[3.7 Spoilers] The Wuthering Waves 3.7 finale in 25 minutes, in VR (3D, no commentary)</media:title>
+   <media:content url="https://www.youtube.com/v/z8g6Uit85pE?version=3" type="application/x-shockwave-flash" width="640" height="390"/>
+   <media:thumbnail url="https://i3.ytimg.com/vi/z8g6Uit85pE/hqdefault.jpg" width="480" height="360"/>
+   <media:description>⚠️ 3.7 STORY SPOILERS: the whole 3.7 story, ending included.
+
+The big story moments of the Wuthering Waves 3.7 finale (Parts 2 to 4), played in VR, in 25 minutes: Suoming and Hsin, from the Heart of Bloom to the Waking Moon Festival. The full playthrough is on the channel.
+No commentary: game sound only.
+3D side by side: in the YouTube app on a VR headset it plays in 3D.
+
+Play it in VR yourself, free and open source:
+https://chronohaxx.github.io/wuwa-vr/
+Also listed on UnflatVR: https://unflatvr.com/game/pcvr/wuwa-vr-chronohaxx/
+
+Setup
+Mod: WuWa VR community beta 1.2.6 (latest at the link above)
+Game: Wuthering Waves 3.7, PC
+Headset: Bigscreen Beyond
+GPU: RTX 3080
+Recorded from the headset view: fights and exploring in full VR, most dialogue on the stereo screen (the flat game picture, in 3D). Nothing steadied or cropped: the whole view, as seen in the headset.
+Music in the opening: Suhsin's boss theme, from the game.
+
+0:00 Cold open
+0:37 After you all died
+1:12 Left behind in that rain
+1:59 Begone, fiend
+3:33 Nervous and lost
+4:10 Into her past
+4:43 Cue the epic soundtrack
+6:32 They all believe in you
+7:31 No reflection
+8:31 I tried everything
+8:46 I caused Its death
+9:39 If I gave myself up
+10:05 My responsibility as Arbiter
+10:15 Will you betray their hopes?
+10:31 Open it
+11:06 The boss arrives
+11:59 Suhsin the Inevitable
+12:39 The chase
+13:15 Hsin, I am sorry
+14:37 Go. Walk forward.
+15:35 The Moon Fox has come
+15:57 Suhsin's ultimate
+17:53 She's charging up something
+18:30 The full weight of my power
+19:51 This is civilization
+21:16 A Sentinel like no other
+21:38 What I want most
+22:27 Speaking to myself
+22:59 The last time I cried
+24:06 Thanks for watching
+
+#WutheringWaves #WuWa #VR</media:description>
+   <media:community>
+    <media:starRating count="0" average="0.00" min="1" max="5"/>
+    <media:statistics views="37"/>
+   </media:community>
+  </media:group>
+ </entry>
+ <entry>
+  <id>yt:video:PgdYiWAUSy0</id>
+  <yt:videoId>PgdYiWAUSy0</yt:videoId>
+  <yt:channelId>UCS96-ntaLcVQo437H8zwweQ</yt:channelId>
+  <title>[3.7 Spoilers] Wuthering Waves in VR: Part 4, the Waking Moon Festival (3D)</title>
+  <link rel="alternate" href="https://www.youtube.com/watch?v=PgdYiWAUSy0"/>
+  <author>
+   <name>ChronoHax</name>
+   <uri>https://www.youtube.com/channel/UCS96-ntaLcVQo437H8zwweQ</uri>
+  </author>
+  <published>2026-11-02T18:00:08+00:00</published>
+  <updated>2026-12-20T15:03:36+00:00</updated>
+  <media:group>
+   <media:title>[3.7 Spoilers] Wuthering Waves in VR: Part 4, the Waking Moon Festival (3D)</media:title>
+   <media:content url="https://www.youtube.com/v/PgdYiWAUSy0?version=3" type="application/x-shockwave-flash" width="640" height="390"/>
+   <media:thumbnail url="https://i1.ytimg.com/vi/PgdYiWAUSy0/hqdefault.jpg" width="480" height="360"/>
+   <media:description>⚠️ 3.7 STORY SPOILERS: this part is the ending.
+
+The Wuthering Waves 3.7 story, played start to finish in VR. Part 4 of 4, the finale: the last fight, the Waking Moon Festival and the epilogue.
+With my commentary (English captions: press CC).
+The sketch in the corner is me: my avatar, moving with my voice.
+3D side by side: in the YouTube app on a VR headset it plays in 3D.
+
+Play it in VR yourself, free and open source:
+https://chronohaxx.github.io/wuwa-vr/
+Also listed on UnflatVR: https://unflatvr.com/game/pcvr/wuwa-vr-chronohaxx/
+
+Setup
+Mod: WuWa VR community beta 1.2.6 (latest at the link above)
+Game: Wuthering Waves 3.7, PC
+Headset: Bigscreen Beyond
+GPU: RTX 3080
+Recorded from the headset view: fights and exploring in full VR, most dialogue on the stereo screen (the flat game picture, in 3D). Nothing steadied or cropped: the whole view, as seen in the headset. Some long waits cut.
+
+0:00 Heartscape Labyrinth: Final Passage
+1:13 Defeat Suhsin the Inevitable: Fractal Form
+5:13 Pursue Suhsin the Inevitable: Fractal Form
+7:24 Face Suhsin the Inevitable
+7:59 The Sentinel and Hsin
+11:50 Sentinel Hsin the Moon Fox has come
+12:14 Defeat Suhsin the Inevitable
+17:29 Hsin and Suhsin: this is civilization
+20:41 Waking Moon Festival
+23:45 The apple juggler
+30:21 Hsin: what I want most
+32:33 Look for Suoming
+37:15 Head to the target location and enjoy the Waking Moon Festival
+38:23 Lanterns of the Waking Moon
+40:20 Simulacrum of the Heart: Epilogue
+44:51 Talking with Suoming
+46:17 (Optional) Look for other companions at the Waking Moon Festival
+50:25 Head to the meeting place
+51:56 The festival with Hsin
+55:01 The Sentinel's last frequency
+1:05:08 A few days later
+1:09:47 Find the mysterious person
+
+#WutheringWaves #WuWa #VR
+
+Controller model: &quot;Low Poly Controller&quot; by Ginsta (poly.pizza), CC BY 3.0</media:description>
+   <media:community>
+    <media:starRating count="0" average="0.00" min="1" max="5"/>
+    <media:statistics views="28"/>
+   </media:community>
+  </media:group>
+ </entry>
+ <entry>
+  <id>yt:video:1TiJHVCTdIA</id>
+  <yt:videoId>1TiJHVCTdIA</yt:videoId>
+  <yt:channelId>UCS96-ntaLcVQo437H8zwweQ</yt:channelId>
+  <title>[3.7 Spoilers] Wuthering Waves in VR: Part 4, the Waking Moon Festival (3D, no commentary)</title>
+  <link rel="alternate" href="https://www.youtube.com/watch?v=1TiJHVCTdIA"/>
+  <author>
+   <name>ChronoHax</name>
+   <uri>https://www.youtube.com/channel/UCS96-ntaLcVQo437H8zwweQ</uri>
+  </author>
+  <published>2026-11-02T17:55:09+00:00</published>
+  <updated>2026-12-20T15:15:57+00:00</updated>
+  <media:group>
+   <media:title>[3.7 Spoilers] Wuthering Waves in VR: Part 4, the Waking Moon Festival (3D, no commentary)</media:title>
+   <media:content url="https://www.youtube.com/v/1TiJHVCTdIA?version=3" type="application/x-shockwave-flash" width="640" height="390"/>
+   <media:thumbnail url="https://i2.ytimg.com/vi/1TiJHVCTdIA/hqdefault.jpg" width="480" height="360"/>
+   <media:description>⚠️ 3.7 STORY SPOILERS: this part is the ending.
+
+The Wuthering Waves 3.7 story, played start to finish in VR. Part 4 of 4, the finale: the last fight, the Waking Moon Festival and the epilogue.
+No commentary: game sound only.
+3D side by side: in the YouTube app on a VR headset it plays in 3D.
+
+Play it in VR yourself, free and open source:
+https://chronohaxx.github.io/wuwa-vr/
+Also listed on UnflatVR: https://unflatvr.com/game/pcvr/wuwa-vr-chronohaxx/
+
+Setup
+Mod: WuWa VR community beta 1.2.6 (latest at the link above)
+Game: Wuthering Waves 3.7, PC
+Headset: Bigscreen Beyond
+GPU: RTX 3080
+Recorded from the headset view: fights and exploring in full VR, most dialogue on the stereo screen (the flat game picture, in 3D). Nothing steadied or cropped: the whole view, as seen in the headset. Some long waits cut.
+
+0:00 Heartscape Labyrinth: Final Passage
+1:13 Defeat Suhsin the Inevitable: Fractal Form
+5:13 Pursue Suhsin the Inevitable: Fractal Form
+7:24 Face Suhsin the Inevitable
+7:59 The Sentinel and Hsin
+11:50 Sentinel Hsin the Moon Fox has come
+12:14 Defeat Suhsin the Inevitable
+17:29 Hsin and Suhsin: this is civilization
+20:41 Waking Moon Festival
+23:45 The apple juggler
+30:21 Hsin: what I want most
+32:33 Look for Suoming
+37:15 Head to the target location and enjoy the Waking Moon Festival
+38:23 Lanterns of the Waking Moon
+40:20 Simulacrum of the Heart: Epilogue
+44:51 Talking with Suoming
+46:17 (Optional) Look for other companions at the Waking Moon Festival
+50:25 Head to the meeting place
+51:56 The festival with Hsin
+55:01 The Sentinel's last frequency
+1:05:08 A few days later
+1:09:47 Find the mysterious person
+
+#WutheringWaves #WuWa #VR</media:description>
+   <media:community>
+    <media:starRating count="0" average="0.00" min="1" max="5"/>
+    <media:statistics views="13"/>
+   </media:community>
+  </media:group>
+ </entry>
+ <entry>
+  <id>yt:video:psTj5I1pjjQ</id>
+  <yt:videoId>psTj5I1pjjQ</yt:videoId>
+  <yt:channelId>UCS96-ntaLcVQo437H8zwweQ</yt:channelId>
+  <title>[3.7 Spoilers] Face to face with Hsin in VR | Wuthering Waves 3.7, Part 3 (3D)</title>
+  <link rel="alternate" href="https://www.youtube.com/watch?v=psTj5I1pjjQ"/>
+  <author>
+   <name>ChronoHax</name>
+   <uri>https://www.youtube.com/channel/UCS96-ntaLcVQo437H8zwweQ</uri>
+  </author>
+  <published>2026-11-01T20:00:10+00:00</published>
+  <updated>2026-12-20T15:37:52+00:00</updated>
+  <media:group>
+   <media:title>[3.7 Spoilers] Face to face with Hsin in VR | Wuthering Waves 3.7, Part 3 (3D)</media:title>
+   <media:content url="https://www.youtube.com/v/psTj5I1pjjQ?version=3" type="application/x-shockwave-flash" width="640" height="390"/>
+   <media:thumbnail url="https://i1.ytimg.com/vi/psTj5I1pjjQ/hqdefault.jpg" width="480" height="360"/>
+   <media:description>⚠️ 3.7 STORY SPOILERS
+
+The Wuthering Waves 3.7 story, played start to finish in VR. Part 3 of 4: Heart of Frost and the Heartscape Labyrinth.
+With my commentary (English captions: press CC).
+The sketch in the corner is me: my avatar, moving with my voice.
+3D side by side: in the YouTube app on a VR headset it plays in 3D.
+
+Play it in VR yourself, free and open source:
+https://chronohaxx.github.io/wuwa-vr/
+Also listed on UnflatVR: https://unflatvr.com/game/pcvr/wuwa-vr-chronohaxx/
+
+Setup
+Mod: WuWa VR community beta 1.2.6 (latest at the link above)
+Game: Wuthering Waves 3.7, PC
+Headset: Bigscreen Beyond
+GPU: RTX 3080
+Recorded from the headset view: fights and exploring in full VR, most dialogue on the stereo screen (the flat game picture, in 3D). Nothing steadied or cropped: the whole view, as seen in the headset. Some long waits cut.
+
+0:00 Heart of Frost
+3:18 Explore ahead
+4:09 Approach the Xuanling Bird
+8:11 Overlook the Heart Realm
+12:37 Find the cores to be restored
+13:09 Restore the damaged memory and help the civilians
+17:37 Defeat incoming TDs
+18:11 Pick up the lost processing core
+19:15 Head to the cores to be restored
+25:46 Restore the core's authority
+27:05 Head toward the source of the sound
+31:29 Get the processing core
+32:04 Place the processing core to enter the Axis
+33:53 Clear the corruption from the Fractsidus
+34:51 Find a way to the high ground
+36:31 Continue exploring
+41:35 Find the last core to be restored
+42:44 Obtain the processing core from the Autopuppet
+43:27 Find the authority of the last core
+44:20 Clear the defense Autopuppets controlled by the anomalous authority
+45:59 Go upward to find the core to be restored
+52:43 Memory: Yuxian and the Little Fox
+1:01:32 Memory: the Celestials
+1:11:02 Catch up to Hsin
+1:16:13 Leave the bamboo grove under Hsin's guide
+1:17:33 Leave the bamboo grove
+1:25:06 On the bridge: Hsin and the Arbiter
+1:35:51 Walk the steps and head to the end of the Heartscape Labyrinth
+1:40:05 Defeat Suhsin the Inevitable: Fractal Form
+
+#WutheringWaves #WuWa #VR
+
+Controller model: &quot;Low Poly Controller&quot; by Ginsta (poly.pizza), CC BY 3.0</media:description>
+   <media:community>
+    <media:starRating count="0" average="0.00" min="1" max="5"/>
+    <media:statistics views="35"/>
+   </media:community>
+  </media:group>
+ </entry>
+ <entry>
+  <id>yt:video:gY1DqLnIAck</id>
+  <yt:videoId>gY1DqLnIAck</yt:videoId>
+  <yt:channelId>UCS96-ntaLcVQo437H8zwweQ</yt:channelId>
+  <title>[3.7 Spoilers] Face to face with Hsin in VR | Wuthering Waves 3.7, Part 3 (3D, no commentary)</title>
+  <link rel="alternate" href="https://www.youtube.com/watch?v=gY1DqLnIAck"/>
+  <author>
+   <name>ChronoHax</name>
+   <uri>https://www.youtube.com/channel/UCS96-ntaLcVQo437H8zwweQ</uri>
+  </author>
+  <published>2026-11-01T19:55:11+00:00</published>
+  <updated>2026-12-20T15:15:53+00:00</updated>
+  <media:group>
+   <media:title>[3.7 Spoilers] Face to face with Hsin in VR | Wuthering Waves 3.7, Part 3 (3D, no commentary)</media:title>
+   <media:content url="https://www.youtube.com/v/gY1DqLnIAck?version=3" type="application/x-shockwave-flash" width="640" height="390"/>
+   <media:thumbnail url="https://i4.ytimg.com/vi/gY1DqLnIAck/hqdefault.jpg" width="480" height="360"/>
+   <media:description>⚠️ 3.7 STORY SPOILERS
+
+The Wuthering Waves 3.7 story, played start to finish in VR. Part 3 of 4: Heart of Frost and the Heartscape Labyrinth.
+No commentary: game sound only.
+3D side by side: in the YouTube app on a VR headset it plays in 3D.
+
+Play it in VR yourself, free and open source:
+https://chronohaxx.github.io/wuwa-vr/
+Also listed on UnflatVR: https://unflatvr.com/game/pcvr/wuwa-vr-chronohaxx/
+
+Setup
+Mod: WuWa VR community beta 1.2.6 (latest at the link above)
+Game: Wuthering Waves 3.7, PC
+Headset: Bigscreen Beyond
+GPU: RTX 3080
+Recorded from the headset view: fights and exploring in full VR, most dialogue on the stereo screen (the flat game picture, in 3D). Nothing steadied or cropped: the whole view, as seen in the headset. Some long waits cut.
+
+0:00 Heart of Frost
+3:18 Explore ahead
+4:09 Approach the Xuanling Bird
+8:11 Overlook the Heart Realm
+12:37 Find the cores to be restored
+13:09 Restore the damaged memory and help the civilians
+17:37 Defeat incoming TDs
+18:11 Pick up the lost processing core
+19:15 Head to the cores to be restored
+25:46 Restore the core's authority
+27:05 Head toward the source of the sound
+31:29 Get the processing core
+32:04 Place the processing core to enter the Axis
+33:53 Clear the corruption from the Fractsidus
+34:51 Find a way to the high ground
+36:31 Continue exploring
+41:35 Find the last core to be restored
+42:44 Obtain the processing core from the Autopuppet
+43:27 Find the authority of the last core
+44:20 Clear the defense Autopuppets controlled by the anomalous authority
+45:59 Go upward to find the core to be restored
+52:43 Memory: Yuxian and the Little Fox
+1:01:32 Memory: the Celestials
+1:11:02 Catch up to Hsin
+1:16:13 Leave the bamboo grove under Hsin's guide
+1:17:33 Leave the bamboo grove
+1:25:06 On the bridge: Hsin and the Arbiter
+1:35:51 Walk the steps and head to the end of the Heartscape Labyrinth
+1:40:05 Defeat Suhsin the Inevitable: Fractal Form
+
+#WutheringWaves #WuWa #VR</media:description>
+   <media:community>
+    <media:starRating count="0" average="0.00" min="1" max="5"/>
+    <media:statistics views="23"/>
+   </media:community>
+  </media:group>
+ </entry>
+ <entry>
+  <id>yt:video:p-h4oY8A-Ro</id>
+  <yt:videoId>p-h4oY8A-Ro</yt:videoId>
+  <yt:channelId>UCS96-ntaLcVQo437H8zwweQ</yt:channelId>
+  <title>[3.7 Spoilers] Suoming, up close in VR | Wuthering Waves 3.7, Part 2 (3D)</title>
+  <link rel="alternate" href="https://www.youtube.com/watch?v=p-h4oY8A-Ro"/>
+  <author>
+   <name>ChronoHax</name>
+   <uri>https://www.youtube.com/channel/UCS96-ntaLcVQo437H8zwweQ</uri>
+  </author>
+  <published>2026-11-01T18:00:05+00:00</published>
+  <updated>2026-12-20T15:55:31+00:00</updated>
+  <media:group>
+   <media:title>[3.7 Spoilers] Suoming, up close in VR | Wuthering Waves 3.7, Part 2 (3D)</media:title>
+   <media:content url="https://www.youtube.com/v/p-h4oY8A-Ro?version=3" type="application/x-shockwave-flash" width="640" height="390"/>
+   <media:thumbnail url="https://i1.ytimg.com/vi/p-h4oY8A-Ro/hqdefault.jpg" width="480" height="360"/>
+   <media:description>⚠️ 3.7 STORY SPOILERS
+
+The Wuthering Waves 3.7 story, played start to finish in VR. Part 2 of 4: Heart of Bloom, with Suoming.
+With my commentary (English captions: press CC).
+The sketch in the corner is me: my avatar, moving with my voice.
+3D side by side: in the YouTube app on a VR headset it plays in 3D.
+
+Play it in VR yourself, free and open source:
+https://chronohaxx.github.io/wuwa-vr/
+Also listed on UnflatVR: https://unflatvr.com/game/pcvr/wuwa-vr-chronohaxx/
+
+Setup
+Mod: WuWa VR community beta 1.2.6 (latest at the link above)
+Game: Wuthering Waves 3.7, PC
+Headset: Bigscreen Beyond
+GPU: RTX 3080
+Recorded from the headset view: fights and exploring in full VR, most dialogue on the stereo screen (the flat game picture, in 3D). Nothing steadied or cropped: the whole view, as seen in the headset. Some long waits cut.
+
+0:00 Heart of Bloom: Suoming
+4:59 Destroy the Jade Bamboos and Jade Blocks
+7:56 Destroy the Proliferation Cores
+8:43 Use the Heart of Bloom Key to find a way out
+9:44 Activate the Jade Planter Pots
+16:28 Investigate the Autopuppet's wreckage
+17:17 Defeat the enemies
+28:53 Find the cause of the Proliferation Anomaly
+29:56 Meet with Hsin the Moon Fox
+39:34 Explore ahead
+
+#WutheringWaves #WuWa #VR
+
+Controller model: &quot;Low Poly Controller&quot; by Ginsta (poly.pizza), CC BY 3.0</media:description>
+   <media:community>
+    <media:starRating count="0" average="0.00" min="1" max="5"/>
+    <media:statistics views="31"/>
+   </media:community>
+  </media:group>
+ </entry>
+ <entry>
+  <id>yt:video:bk_stBzLM3A</id>
+  <yt:videoId>bk_stBzLM3A</yt:videoId>
+  <yt:channelId>UCS96-ntaLcVQo437H8zwweQ</yt:channelId>
+  <title>[3.7 Spoilers] Suoming, up close in VR | Wuthering Waves 3.7, Part 2 (3D, no commentary)</title>
+  <link rel="alternate" href="https://www.youtube.com/watch?v=bk_stBzLM3A"/>
+  <author>
+   <name>ChronoHax</name>
+   <uri>https://www.youtube.com/channel/UCS96-ntaLcVQo437H8zwweQ</uri>
+  </author>
+  <published>2026-11-01T17:55:37+00:00</published>
+  <updated>2026-12-20T15:04:21+00:00</updated>
+  <media:group>
+   <media:title>[3.7 Spoilers] Suoming, up close in VR | Wuthering Waves 3.7, Part 2 (3D, no commentary)</media:title>
+   <media:content url="https://www.youtube.com/v/bk_stBzLM3A?version=3" type="application/x-shockwave-flash" width="640" height="390"/>
+   <media:thumbnail url="https://i3.ytimg.com/vi/bk_stBzLM3A/hqdefault.jpg" width="480" height="360"/>
+   <media:description>⚠️ 3.7 STORY SPOILERS
+
+The Wuthering Waves 3.7 story, played start to finish in VR. Part 2 of 4: Heart of Bloom, with Suoming.
+No commentary: game sound only.
+3D side by side: in the YouTube app on a VR headset it plays in 3D.
+
+Play it in VR yourself, free and open source:
+https://chronohaxx.github.io/wuwa-vr/
+Also listed on UnflatVR: https://unflatvr.com/game/pcvr/wuwa-vr-chronohaxx/
+
+Setup
+Mod: WuWa VR community beta 1.2.6 (latest at the link above)
+Game: Wuthering Waves 3.7, PC
+Headset: Bigscreen Beyond
+GPU: RTX 3080
+Recorded from the headset view: fights and exploring in full VR, most dialogue on the stereo screen (the flat game picture, in 3D). Nothing steadied or cropped: the whole view, as seen in the headset. Some long waits cut.
+
+0:00 Heart of Bloom: Suoming
+4:59 Destroy the Jade Bamboos and Jade Blocks
+7:56 Destroy the Proliferation Cores
+8:43 Use the Heart of Bloom Key to find a way out
+9:44 Activate the Jade Planter Pots
+16:28 Investigate the Autopuppet's wreckage
+17:17 Defeat the enemies
+28:53 Find the cause of the Proliferation Anomaly
+29:56 Meet with Hsin the Moon Fox
+39:34 Explore ahead
+
+#WutheringWaves #WuWa #vrchat Suoming,Simulacrum of the Heart,</media:description>
+   <media:community>
+    <media:starRating count="0" average="0.00" min="1" max="5"/>
+    <media:statistics views="27"/>
+   </media:community>
+  </media:group>
+ </entry>
+ <entry>
+  <id>yt:video:pG6UksvQHJE</id>
+  <yt:videoId>pG6UksvQHJE</yt:videoId>
+  <yt:channelId>UCS96-ntaLcVQo437H8zwweQ</yt:channelId>
+  <title>[3.7 Spoilers] I played the Wuthering Waves 3.7 story in VR (Part 1)</title>
+  <link rel="alternate" href="https://www.youtube.com/watch?v=pG6UksvQHJE"/>
+  <author>
+   <name>ChronoHax</name>
+   <uri>https://www.youtube.com/channel/UCS96-ntaLcVQo437H8zwweQ</uri>
+  </author>
+  <published>2026-11-01T16:00:37+00:00</published>
+  <updated>2026-12-20T14:48:23+00:00</updated>
+  <media:group>
+   <media:title>[3.7 Spoilers] I played the Wuthering Waves 3.7 story in VR (Part 1)</media:title>
+   <media:content url="https://www.youtube.com/v/pG6UksvQHJE?version=3" type="application/x-shockwave-flash" width="640" height="390"/>
+   <media:thumbnail url="https://i1.ytimg.com/vi/pG6UksvQHJE/hqdefault.jpg" width="480" height="360"/>
+   <media:description>⚠️ 3.7 STORY SPOILERS
+
+The Wuthering Waves 3.7 story, played start to finish in VR. Part 1 of 4: Simulacrum of the Heart.
+No commentary in this one: the mic came in from Part 2.
+
+Play it in VR yourself, free and open source:
+https://chronohaxx.github.io/wuwa-vr/
+Also listed on UnflatVR: https://unflatvr.com/game/pcvr/wuwa-vr-chronohaxx/
+
+Setup
+Mod: WuWa VR community beta 1.2.5 (latest at the link above)
+Game: Wuthering Waves 3.7, PC
+Headset: Bigscreen Beyond
+GPU: RTX 3080
+Recorded from the headset view. Menus cut, head shake steadied.
+
+0:00 Start
+4:09 Reach the gate
+4:47 Follow and see what's ahead
+10:29 Light the Moon Lanterns
+15:41 The Waking Moon Festival
+18:01 Reach the destination
+21:39 Catch up to Hsin the Moon Fox's phantom
+22:51 The Heart of Flames recovered
+26:46 The Prism of Fate
+31:14 The Intendant of Sentinel Affairs
+33:14 Follow the Intendant
+38:34 The delegates
+43:43 Keep following: catch up to them
+46:15 Stop Hsin the Moon Fox
+51:30 Talking with Hsin the Moon Fox
+54:27 Back in the Simulacrum Nexus
+57:17 Look for the Realm Key: the Heart of Frost
+
+#WutheringWaves #WuWa #VR</media:description>
+   <media:community>
+    <media:starRating count="3" average="5.00" min="1" max="5"/>
+    <media:statistics views="164"/>
+   </media:community>
+  </media:group>
+ </entry>
+ <entry>
+  <id>yt:video:N3yqYROPPww</id>
+  <yt:videoId>N3yqYROPPww</yt:videoId>
+  <yt:channelId>UCS96-ntaLcVQo437H8zwweQ</yt:channelId>
+  <title>Running across Mengzhou in Wuthering Waves VR (in first person)</title>
+  <link rel="alternate" href="https://www.youtube.com/watch?v=N3yqYROPPww"/>
+  <author>
+   <name>ChronoHax</name>
+   <uri>https://www.youtube.com/channel/UCS96-ntaLcVQo437H8zwweQ</uri>
+  </author>
+  <published>2026-10-03T14:30:57+00:00</published>
+  <updated>2026-12-20T15:21:44+00:00</updated>
+  <media:group>
+   <media:title>Running across Mengzhou in Wuthering Waves VR (in first person)</media:title>
+   <media:content url="https://www.youtube.com/v/N3yqYROPPww?version=3" type="application/x-shockwave-flash" width="640" height="390"/>
+   <media:thumbnail url="https://i3.ytimg.com/vi/N3yqYROPPww/hqdefault.jpg" width="480" height="360"/>
+   <media:description>Wuthering Waves VR mod https://chronohaxx.github.io/wuwa-vr/index.html
+
+with Reality Runner treadmill</media:description>
+   <media:community>
+    <media:starRating count="4" average="5.00" min="1" max="5"/>
+    <media:statistics views="417"/>
+   </media:community>
+  </media:group>
+ </entry>
+ <entry>
+  <id>yt:video:ohKVIWRa5Kg</id>
+  <yt:videoId>ohKVIWRa5Kg</yt:videoId>
+  <yt:channelId>UCS96-ntaLcVQo437H8zwweQ</yt:channelId>
+  <title>Pico 4 default strap to knuckle strap how to diy free</title>
+  <link rel="alternate" href="https://www.youtube.com/watch?v=ohKVIWRa5Kg"/>
+  <author>
+   <name>ChronoHax</name>
+   <uri>https://www.youtube.com/channel/UCS96-ntaLcVQo437H8zwweQ</uri>
+  </author>
+  <published>2023-06-05T02:27:18+00:00</published>
+  <updated>2026-10-04T10:28:37+00:00</updated>
+  <media:group>
+   <media:title>Pico 4 default strap to knuckle strap how to diy free</media:title>
+   <media:content url="https://www.youtube.com/v/ohKVIWRa5Kg?version=3" type="application/x-shockwave-flash" width="640" height="390"/>
+   <media:thumbnail url="https://i4.ytimg.com/vi/ohKVIWRa5Kg/hqdefault.jpg" width="480" height="360"/>
+   <media:description>How to tie the default pico4 strap to a knuckle strap, pretty comfortable for small hands, note: I have no idea how secure it is with movement intensive games like gorilla tag but for beat saber on maps I play, it seems pretty secure, maybe put some tape or tie some thread to secure the end more to be sure</media:description>
+   <media:community>
+    <media:starRating count="76" average="5.00" min="1" max="5"/>
+    <media:statistics views="4358"/>
+   </media:community>
+  </media:group>
+ </entry>
+ <entry>
+  <id>yt:video:pCPIFQLvMJ8</id>
+  <yt:videoId>pCPIFQLvMJ8</yt:videoId>
+  <yt:channelId>UCS96-ntaLcVQo437H8zwweQ</yt:channelId>
+  <title>Vivecraft first test, fighting drowned</title>
+  <link rel="alternate" href="https://www.youtube.com/watch?v=pCPIFQLvMJ8"/>
+  <author>
+   <name>ChronoHax</name>
+   <uri>https://www.youtube.com/channel/UCS96-ntaLcVQo437H8zwweQ</uri>
+  </author>
+  <published>2022-12-17T23:25:48+00:00</published>
+  <updated>2026-12-01T08:49:07+00:00</updated>
+  <media:group>
+   <media:title>Vivecraft first test, fighting drowned</media:title>
+   <media:content url="https://www.youtube.com/v/pCPIFQLvMJ8?version=3" type="application/x-shockwave-flash" width="640" height="390"/>
+   <media:thumbnail url="https://i1.ytimg.com/vi/pCPIFQLvMJ8/hqdefault.jpg" width="480" height="360"/>
+   <media:description>just some epic gameplay, background music is from Quon Tama https://www.youtube.com/watch?v=hA5LKnV-q7g&amp;ab_channel=QuonTamaCh.%E4%B9%85%E9%81%A0%E3%81%9F%E3%81%BE
+
+recorded on Pico 4 through Virtual Desktop.
+Elysian server</media:description>
+   <media:community>
+    <media:starRating count="2" average="5.00" min="1" max="5"/>
+    <media:statistics views="42"/>
+   </media:community>
+  </media:group>
+ </entry>
+</feed>

@@ -79,13 +79,12 @@ function buttonsOf(keys) {
 
 // Original controller drawing (not an official asset). data-btn ties shapes to
 // callouts and table rows. "lit" outlines the buttons a group uses.
-function pad({lit = [], modifier = true, defs = true, leaders = true} = {}) {
+function pad({lit = [], modifier = true, leaders = true} = {}) {
   const on = id => lit.includes(id) ? ' lit' : '';
   const face = (id, x, y) => `<g class="btn face-${id}${on(id)}" data-btn="${id}${id === 'Y' || id === 'X' ? ' YX' : ''}"><circle cx="${x}" cy="${y}" r="17"/><text x="${x}" y="${y + 6}" data-ps="${PS[id]}">${id}</text></g>`;
   const shoulder = (id, x, y, w, h, r, rot) => `<g class="btn${on(id)}" data-btn="${id}" transform="rotate(${rot} ${x + w / 2} ${y + h / 2})"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}"/><text x="${x + w / 2}" y="${y + h / 2 + 5}" data-ps="${PS[id]}">${id}</text></g>`;
   const arm = (id, x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" class="btn${on(id)}" data-btn="${id}"/>`;
   return `<svg class="pad-svg" viewBox="0 0 640 400" aria-hidden="true" focusable="false">
-${defs ? '<defs><linearGradient id="pad-gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f7e3a3"/><stop offset=".55" stop-color="#d6af5b"/><stop offset="1" stop-color="#9c7630"/></linearGradient></defs>' : ''}
 ${shoulder('LT', 140, 22, 84, 34, 14, -8)}${shoulder('RT', 416, 22, 84, 34, 14, 8)}
 ${shoulder('LB', 118, 62, 128, 24, 12, -8)}${shoulder('RB', 394, 62, 128, 24, 12, 8)}
 <path class="pad-body" d="M210 92C250 82 390 82 430 92C505 104 548 132 572 196C600 280 606 352 566 372C532 389 500 368 478 334C460 306 438 292 404 292L236 292C202 292 180 306 162 334C140 368 108 389 74 372C34 352 40 280 68 196C92 132 135 104 210 92Z"/>
@@ -124,6 +123,14 @@ function language(code) {
     }
   }
   return t;
+}
+// The cards in the headset print their titles in capitals; the website writes them as ordinary words.
+function calmTitle(title, code) {
+  const text = title.replace(/^\d+\s+/, '');
+  if (/\p{Ll}/u.test(text) || !/\p{Lu}/u.test(text)) return text;
+  const words = text.toLocaleLowerCase(code).replace(/\b(l3|r3|lt|rt|lb|rb|hud|vr)\b/g, name => name.toUpperCase()).replace(/wuwa/g, 'WuWa')
+    .replace(/([\s-])(maus|menü)/g, (_, before, noun) => before + noun[0].toUpperCase() + noun.slice(1));
+  return words[0].toLocaleUpperCase(code) + words.slice(1);
 }
 function toolbar(copy, image, code) {
   return `<div class="pad-toolbar"><div class="pad-switch" role="group" aria-label="${esc(copy.names)}" hidden><button type="button" data-pad-choice="xbox" aria-pressed="true">Xbox</button><button type="button" data-pad-choice="ps" aria-pressed="false">PlayStation</button><button type="button" data-pad-choice="vr" aria-pressed="false">VR</button></div><a class="pad-save" href="${image}" download="wuwa-vr-controls-${code}.png">${esc(copy.image)}</a></div>`;
@@ -168,7 +175,7 @@ function tableRows(group, t, copy, {hover = false} = {}) {
 // The card and every shortcut table, in one language: the player guide's controls.
 function block({code, dir, copy, prefix, tables = true}) {
   const t = language(code);
-  const groups = controls.groups.map(g => `<section class="pad-group" aria-labelledby="pad-${g.id}"><h3 id="pad-${g.id}">${esc(t(g.title).replace(/^\d+\s+/, ''))}</h3><div class="table-scroll"><table class="shortcut-table"><tbody>${tableRows(g, t, copy)}</tbody></table></div></section>`).join('');
+  const groups = controls.groups.map(g => `<section class="pad-group" aria-labelledby="pad-${g.id}"><h3 id="pad-${g.id}">${esc(calmTitle(t(g.title), code))}</h3><div class="table-scroll"><table class="shortcut-table"><tbody>${tableRows(g, t, copy)}</tbody></table></div></section>`).join('');
   return `${toolbar(copy, `${prefix}media/controls/${code}.png`, code)}
 ${card({dir, copy, t})}
 <p class="pad-note small">${esc(copy.psNote)}</p>
@@ -197,10 +204,10 @@ function renderGuide({copy}) {
   const t = language('en');
   const pages = controls.groups.map(g => {
     assert(PAGE_NOTES[g.id], 'No guide note for sheet page ' + g.id);
-    const [, number, title] = t(g.title).match(/^(\d+)\s+(.*)$/);
+    const title = calmTitle(t(g.title), 'en');
     const used = [...new Set(g.rows.flatMap(r => buttonsOf(r.keys)))];
-    const drawing = g.device === 'keyboard' ? '' : pad({lit: used, modifier: false, defs: false, leaders: false});
-    return `<article class="pad-page" id="sheet-${g.id}" aria-labelledby="sheet-${g.id}-title"><header class="pad-page-head"><span class="step-num pad-page-num" aria-hidden="true">${number}</span><div><h3 id="sheet-${g.id}-title">${esc(title)}</h3><p>${esc(PAGE_NOTES[g.id])}</p></div></header>
+    const drawing = g.device === 'keyboard' ? '' : pad({lit: used, modifier: false, leaders: false});
+    return `<article class="pad-page" id="sheet-${g.id}" aria-labelledby="sheet-${g.id}-title"><header class="pad-page-head"><h3 id="sheet-${g.id}-title">${esc(title)}</h3><p>${esc(PAGE_NOTES[g.id])}</p></header>
 <div class="pad-page-body">${drawing}<div class="table-scroll"><table class="shortcut-table"><tbody>${tableRows(g, t, copy, {hover: true})}</tbody></table></div></div></article>`;
   }).join('\n');
   return `<section id="visual-controls"><h2>Controller guide</h2><p>Every shortcut, grouped like the in-VR controls cards: in VR, hold <bdi dir="ltr" class="combo">${chip('L3')}</bdi>, or <bdi dir="ltr" class="combo">${chip('LT')}<span class="op">+</span>${chip('RT')}</bdi>, for half a second to see them. Point at a row to light its buttons; the searchable text reference follows.</p>

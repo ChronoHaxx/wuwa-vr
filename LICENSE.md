@@ -44,8 +44,9 @@ does not mean every bundled component has an open-source licence.
 - Game code, assets, characters, screenshots, trademarks and other owners' work.
 - The generated controller illustration is not represented as an official
   Xbox asset or as having an exclusive copyright grant from this project.
-- The Abby artwork: the app and site icons, the launcher backdrop and the site's
-  hero picture (`site/media/abby.svg`, `site/media/icon-*.png`,
+- The gameplay footage on the site (`site/media/hero*`, `site/media/place-*`,
+  `site/media/share.jpg`): recorded by ChronoHax, showing Kuro Games' work.
+- The Abby artwork: the app and site icons and the launcher backdrop (`site/media/abby.svg`, `site/media/icon-*.png`,
   `launcher/native/assets/*`, `launcher/dev/portable/wuwa-vr.ico`). It is an
   original drawing of Abby, a Wuthering Waves character owned by Kuro Games,
   wearing a VR headset: fan art, not official artwork, and not licensed by this

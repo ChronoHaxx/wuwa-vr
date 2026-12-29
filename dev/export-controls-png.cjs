@@ -1,4 +1,4 @@
-// Original site tooling, MIT. Saves the home page's controller card as one PNG
+// Original site tooling, MIT. Saves the player guide's controller card as one PNG
 // per language (site/media/controls/<code>.png) for sharing outside the site.
 // Run after dev/build-site.cjs --launcher-release:
 //   node dev/export-controls-png.cjs [--review <dir>]
@@ -27,7 +27,7 @@ const server = http.createServer((req, res) => {
       const page = await browser.newPage({viewport: {width: 1700, height: 1400}, deviceScaleFactor: 1});
       // Video and YouTube are irrelevant here; keep the page offline and still.
       await page.route(/^https?:\/\/(?!127\.0\.0\.1)/, r => r.abort());
-      await page.goto(base + (code === 'en' ? 'index.html' : `l/${code}.html`));
+      await page.goto(base + (code === 'en' ? 'guide.html' : `l/${code}-guide.html`));
       await page.evaluate(() => document.fonts.ready);
       if (review) {
         await page.addStyleTag({content: '.site-header{position:static!important}'});  // no sticky header over long shots

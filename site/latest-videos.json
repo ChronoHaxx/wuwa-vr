@@ -1,0 +1,122 @@
+{
+  "updated": "2026-12-29T21:56:15.833Z",
+  "channel": "https://www.youtube.com/@chronohax",
+  "videos": [
+    {
+      "id": "DqYi-y8VS6E",
+      "title": "What it's like to stand inside Wuthering Waves (VR)",
+      "published": "2026-12-29T16:00:20.000Z",
+      "kind": "video",
+      "cover": "media/latest/DqYi-y8VS6E.jpg",
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "id": "3nn-Au5w9ds",
+      "title": "She eats the apples mid-juggle 🍎 Wuthering Waves in VR (3D)",
+      "published": "2026-11-03T18:00:25.000Z",
+      "kind": "video",
+      "cover": "media/latest/3nn-Au5w9ds.webp",
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "id": "QkO7uGlnqf4",
+      "title": "The Wuthering Waves 3.7 finale in 25 minutes, in VR (3D)",
+      "spoiler": "3.7",
+      "published": "2026-11-02T20:00:20.000Z",
+      "kind": "video",
+      "cover": "media/latest/QkO7uGlnqf4.webp",
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "id": "PgdYiWAUSy0",
+      "title": "Wuthering Waves in VR: Part 4, the Waking Moon Festival (3D)",
+      "spoiler": "3.7",
+      "published": "2026-11-02T18:00:08.000Z",
+      "kind": "video",
+      "cover": "media/latest/PgdYiWAUSy0.webp",
+      "width": 1280,
+      "height": 720
+    }
+  ],
+  "shorts": [
+    {
+      "id": "ZnLd8jURLbw",
+      "title": "He turned into a flower and nobody cared (WuWa VR)",
+      "published": "2026-12-29T18:00:10.000Z",
+      "kind": "short",
+      "cover": "media/latest/ZnLd8jURLbw.webp",
+      "width": 1080,
+      "height": 1920
+    },
+    {
+      "id": "O4HSZsx-LOo",
+      "title": "Wuthering Waves in VR: swinging through a falling train",
+      "published": "2026-12-29T13:00:17.000Z",
+      "kind": "short",
+      "cover": "media/latest/O4HSZsx-LOo.jpg",
+      "width": 1080,
+      "height": 1920
+    },
+    {
+      "id": "R55_ta5rEi4",
+      "title": "This reflection in Wuthering Waves is fake",
+      "published": "2026-12-28T18:00:07.000Z",
+      "kind": "short",
+      "cover": "media/latest/R55_ta5rEi4.webp",
+      "width": 1080,
+      "height": 1920
+    },
+    {
+      "id": "3BcwIfLmKbk",
+      "title": "Suoming: \"the last time I cried\" | Wuthering Waves in VR",
+      "spoiler": "3.7",
+      "published": "2026-11-11T21:00:17.000Z",
+      "kind": "short",
+      "cover": "media/latest/3BcwIfLmKbk.webp",
+      "width": 1080,
+      "height": 1920
+    },
+    {
+      "id": "iJkXL78r-TA",
+      "title": "Lanterns of the Waking Moon 🏮 Wuthering Waves in VR",
+      "spoiler": "3.7",
+      "published": "2026-11-11T15:00:24.000Z",
+      "kind": "short",
+      "cover": "media/latest/iJkXL78r-TA.jpg",
+      "width": 1080,
+      "height": 1920
+    },
+    {
+      "id": "fqEpLHouMOI",
+      "title": "\"No regret. No loneliness.\" | Wuthering Waves in VR",
+      "spoiler": "3.7",
+      "published": "2026-11-11T09:00:28.000Z",
+      "kind": "short",
+      "cover": "media/latest/fqEpLHouMOI.jpg",
+      "width": 1080,
+      "height": 1920
+    },
+    {
+      "id": "Y5UJelm-U_Q",
+      "title": "Hsin: what I want most 🏮 Wuthering Waves in VR",
+      "spoiler": "3.7",
+      "published": "2026-11-10T21:00:19.000Z",
+      "kind": "short",
+      "cover": "media/latest/Y5UJelm-U_Q.jpg",
+      "width": 1080,
+      "height": 1920
+    },
+    {
+      "id": "R7SXFkOYcoA",
+      "title": "A night at the Waking Moon Festival 🏮 Wuthering Waves in VR",
+      "published": "2026-11-10T12:00:34.000Z",
+      "kind": "short",
+      "cover": "media/latest/R7SXFkOYcoA.webp",
+      "width": 1080,
+      "height": 1920
+    }
+  ]
+}

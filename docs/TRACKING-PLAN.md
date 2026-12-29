@@ -85,7 +85,7 @@ site's steps, so a step can exceed the one before it.
 | `feedback_draft_used` | A button on the feedback form is used | `action`: `copied`, `opened_github`; `kind`: `bug`, `feature`, `language`, `other` | Whether the form is used, and what for |
 | `faq_opened` | A question under Questions is opened | `question`: position in the list, `q1`…`q12` | What people don't know |
 | `shortcut_searched` | The shortcut finder is used, once after typing stops | `result`: `found`, `none` | Whether people find the shortcut they look for |
-| `video_played` | A Watch video is started | `video`: YouTube id of a listed video; `placement`: `feature`, `grid`, `story` | Which clips to make more of |
+| `video_played` | A video under New videos is started | `video`: YouTube id of a listed video; `placement`: `feature` (normal videos), `grid` (Shorts); `story` is no longer used | Which clips to make more of |
 | `language_chosen` | A language is picked | `to`: language code; `via`: `menu`, `suggestion` | Whether the language suggestion works |
 | `controls_card_used` | The controls card is switched or saved | `pad`: `xbox`, `ps`, `vr`; `action`: `switched`, `saved_image` | Demand for PlayStation and VR controller labels |
 

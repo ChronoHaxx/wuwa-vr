@@ -4,22 +4,62 @@
     {
       "kind": "gameplay-video",
       "ownerApproved": true,
-      "file": "site/media/run-loop.mp4",
-      "poster": "site/media/run-poster.jpg",
-      "caption": "Real-time moments from a treadmill walk across Solaris-3 in first person (plaza, skyline, red tree, lantern village). Sped-up 80-second run on YouTube (N3yqYROPPww).",
-      "build": "2 Oct 2026 development build",
-      "recorded": "2 October 2026",
-      "headset": "Reality Runner treadmill, SteamVR"
+      "file": "site/media/hero.mp4",
+      "poster": "site/media/share.jpg",
+      "caption": "A walk through the Waking Moon Festival, then fire-breathers. The opening of the home page.",
+      "build": "WuWa VR development build",
+      "recorded": "27 October 2026",
+      "headset": "Bigscreen Beyond / SteamVR, one eye"
     },
     {
       "kind": "gameplay-video",
       "ownerApproved": true,
-      "file": "site/media/feature-first-person.mp4",
-      "poster": "site/media/feature-first-person.jpg",
-      "caption": "First-person body animation, viewed from one eye. Xbox-controlled; these hands are character animation.",
-      "build": "26 Sep development footage",
-      "recorded": "26 September 2026",
-      "headset": "Quest Pro / SteamVR mirror"
+      "file": "site/media/place-lily.mp4",
+      "poster": "site/media/place-lily.webp",
+      "caption": "Lily, close up.",
+      "build": "WuWa VR development build",
+      "recorded": "24 November 2026",
+      "headset": "Bigscreen Beyond / SteamVR, one eye"
+    },
+    {
+      "kind": "gameplay-video",
+      "ownerApproved": true,
+      "file": "site/media/place-anna.mp4",
+      "poster": "site/media/place-anna.webp",
+      "caption": "Anna, in her character trial.",
+      "build": "WuWa VR development build",
+      "recorded": "23 December 2026",
+      "headset": "Bigscreen Beyond / SteamVR, one eye"
+    },
+    {
+      "kind": "gameplay-video",
+      "ownerApproved": true,
+      "file": "site/media/place-hsin.mp4",
+      "poster": "site/media/place-hsin.webp",
+      "caption": "Hsin in the middle of a fight.",
+      "build": "WuWa VR development build",
+      "recorded": "23 December 2026",
+      "headset": "Bigscreen Beyond / SteamVR, one eye"
+    },
+    {
+      "kind": "gameplay-video",
+      "ownerApproved": true,
+      "file": "site/media/place-swordflight.mp4",
+      "poster": "site/media/place-swordflight.webp",
+      "caption": "Flying on a sword in first person.",
+      "build": "WuWa VR development build",
+      "recorded": "24 November 2026",
+      "headset": "Bigscreen Beyond / SteamVR, one eye"
+    },
+    {
+      "kind": "gameplay-video",
+      "ownerApproved": true,
+      "file": "site/media/place-bridge.mp4",
+      "poster": "site/media/place-bridge.webp",
+      "caption": "Off the cliff on the motorbike.",
+      "build": "WuWa VR development build",
+      "recorded": "12 November 2026",
+      "headset": "Bigscreen Beyond / SteamVR, one eye"
     }
   ]
 }

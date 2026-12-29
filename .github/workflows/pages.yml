@@ -1,6 +1,6 @@
 # Publishes the site/ folder to GitHub Pages whenever a push to main changes it
-# (review happens in the pull request), or on demand from the Actions tab.
-# Free for this public repository.
+# (review happens in the pull request), every few hours for new videos, or on
+# demand from the Actions tab. Free for this public repository.
 name: Publish reviewed showcase
 on:
   push:
@@ -8,6 +8,13 @@ on:
     paths:
       - "site/**"
       - ".github/workflows/pages.yml"
+  # Four times a day the site is published again, only to pick up new videos: a video that was scheduled
+  # on YouTube appears here by itself within a few hours of going live (at once with "Run workflow" in the
+  # Actions tab). GitHub switches this timer off after 60 days without any activity in the repository.
+  # The site then stays online as it is; press "Enable workflow" in the Actions tab to start it again (do
+  # that too if a push then does not publish).
+  schedule:
+    - cron: "17 */6 * * *"
   workflow_dispatch:
 permissions:
   contents: read
@@ -30,10 +37,21 @@ jobs:
         run: |
           sed -i "s/\"siteBuild\": \"dev\"/\"siteBuild\": \"${GITHUB_SHA::7}\"/" site/config.js
           grep -q "\"siteBuild\": \"${GITHUB_SHA::7}\"" site/config.js
+      # On any trouble this keeps the committed list and only warns.
+      - name: Fetch the newest videos
+        id: latest
+        continue-on-error: true
+        timeout-minutes: 3
+        run: node dev/latest-videos.cjs --out site
+      # A timed run that could not read the videos stops here: publishing the committed list
+      # would put an older one over the newer one that is live.
       - uses: actions/configure-pages@v5
+        if: github.event_name != 'schedule' || steps.latest.outputs.updated == 'true'
       - uses: actions/upload-pages-artifact@v4
+        if: github.event_name != 'schedule' || steps.latest.outputs.updated == 'true'
         with:
           path: site
       - name: Publish
         id: deployment
+        if: github.event_name != 'schedule' || steps.latest.outputs.updated == 'true'
         uses: actions/deploy-pages@v4

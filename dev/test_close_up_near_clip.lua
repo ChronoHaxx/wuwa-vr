@@ -145,10 +145,10 @@ test('a dialogue close-up asks for the setting every frame and logs it with the 
 end)
 test('it stays 10 cm short of the person the game focuses on, after the close-up move',function()
     local f=fixture()
-    f.pp.DepthOfFieldFocalDistance=60      -- move 33 cm: 27 cm left, so 17 cm at most
-    eq(f:frames(),16,'tight shot')
-    f=fixture(); f.pp.DepthOfFieldFocalDistance=35   -- 15.5 cm left: no room above 10 cm
-    eq(f:frames(),0,'very tight shot')
+    f.pp.DepthOfFieldFocalDistance=45      -- nobody found: move 35 %, 29 cm left, so 19 cm at most
+    eq(f:frames(),19,'tight shot')
+    f=fixture(); f.pp.DepthOfFieldFocalDistance=31   -- 20 cm left: the game's own 10 cm
+    assert(f:frames()<=10,'very tight shot')
 end)
 test('the game own plane outside close-ups, on screens, in other camera modes and when set to 10',function()
     local f=fixture(); eq(f:frames(),20,'close-up')
@@ -249,7 +249,7 @@ test('the close-up move stops behind a performer in front of the person in focus
     end
     local fg,dolly=shot(false)
     eq(fg,'none','foreground without a performer (a parked party member does not count)')
-    eq(dolly,167,'close-up move without a performer')
+    eq(dolly,105,'close-up move without a performer: 35 % of the way to the focus')
     fg,dolly=shot(true)
     eq(fg,'120','foreground: the performer\'s near side')
     eq(dolly,90,'close-up move held 30 cm behind the performer')
@@ -275,8 +275,10 @@ test('meshes are read 64 a frame: a character is judged once the pass reaches it
     local f=world(fixture()); f.values[HIDE]='true'
     for i=1,150 do f:person('far'..i,{{x=400+i,y=0,z=0}}) end
     local a=f:person('intruder',AT_EYE)
-    f:frames(1); assert(shown(a),'judged before its mesh was read')   -- first pass: 64 of 151 meshes
-    f:frames(2); assert(hidden(a),'not hidden once the pass reached it')
+    f:frames(1); assert(hidden(a),'a first close-up reads everyone at once')
+    local b=f:person('newcomer',AT_EYE); f.yaw=15
+    f:frames(1); assert(shown(b),'judged before its mesh was read')   -- after later cuts: 64 of 152 meshes a frame
+    f:frames(2); assert(hidden(b),'not hidden once the pass reached it')
 end)
 test('LT + RT, then Y switches hiding; a Y meant for the game is left alone',function()
     local f=fixture()
@@ -291,6 +293,21 @@ test('LT + RT, then Y switches hiding; a Y meant for the game is left alone',fun
     f:pad(); p=f:pad(Y,255,255); f:frame()
     assert(p.wButtons & Y~=0,'Y with the triggers in the same sample was taken'); eq(f.values[HIDE],'true','after a simultaneous press')
     f:pad(); f:pad(0,255,255); f:pad(Y,255,255); f:frame(); eq(f.values[HIDE],'false','after the second shortcut')
+end)
+test('blur off means off in full VR and on the stereo screen; mono theatre keeps the game\'s choice',function()
+    local f=fixture(); local sent={}
+    f.env.uevr.api.get_console_manager=function() return {find_variable=function(_,name)
+        assert(name=='ShowFlag.DepthOfField',name)
+        return {set_int=function(_,v) sent[#sent+1]=v end,get_int=function() return sent[#sent] end}
+    end} end
+    local function now(what,want,count) f:frames(3); eq(sent[#sent],want,what); eq(#sent,count,what..', number of writes') end
+    now('full VR, blur off',0,1)
+    f.values.WuWaControls_CameraMode='3'; now('another camera, blur off',0,1)   -- where the user still saw it
+    f.values.VR_2DScreenMode='true'; now('stereo screen, blur off',0,1)
+    f.values.VR_MonoTheatreMode='true'; now('mono theatre, blur off',2,2)
+    f.values.VR_2DScreenMode='false'; f.values.VR_MonoTheatreMode='false'; now('back in full VR',0,3)
+    f.values.WuWaStereo_DepthOfField='true'; now('blur on',1,4)
+    f.values.VR_MonoTheatreMode='true'; now('mono theatre, blur on',1,4)
 end)
 
 print(string.format('Close-up near clip tests passed: %d', passed))

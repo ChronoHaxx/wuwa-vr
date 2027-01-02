@@ -137,6 +137,18 @@ Checked offline: `python dev/qa.py unit --cpp --only mono_camera40`.
 
 ## Still off on 4.0
 
-- The **shared scene frame** counter: not looked at. (The far-lighting one-eye detector is back since Test 36.)
+- The **shared scene frame** counter: refused on 4.0, so the two eyes' images carry two frame numbers in a row
+  (`BeginRenderingViewFamily` `0x459b510`: scene `+0x6a0` counts up, `+0x698` reads, store to family `+0x6c`). Not ported yet. (The far-lighting one-eye detector is back since Test 36.)
 - **Kuro reflection comparison / hide** (`WuWaKuroReflection.hpp`): its addresses are from before
   3.7 and lie outside every later image, so it has been off since then. Diagnostic only.
+
+## Distant shadows in both eyes together (`WuWaShadowFollow40.hpp`, 31 Dec 2026)
+
+New on 4.0, no 3.7 or 3.8 reference. `0x4666260` (`0xf31` bytes) decides per light, eye and layer whether a stored sun
+shadow layer is drawn again, and writes the answer to the layer's `+0x370`; the hook sits right after that, at `0x466696a`.
+The store hangs off the scene at `+0x6230`; the key is `eye << 24 | marks | layer`, the eye from view `+0x2ec` (view
+constructor `0x5b8b002`, from init `+0x114`, the index of the view state). What it does and why: `REFERENCE.md`,
+"Distant shadows appear in one eye first".
+
+Checked offline: `python dev/qa.py unit --cpp --only shadow_follow`; `test_shadow_follow_real.cpp` runs the game's own decision
+outside the game. Seen working on the simulator on 31 Dec (`REFERENCE.md`); not yet played in the headset.

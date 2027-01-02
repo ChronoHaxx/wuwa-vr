@@ -120,7 +120,8 @@ instead.
 The game films conversations with a zoom lens. A headset cannot zoom, so people
 look small and far away. **Close-up match** on the **Camera** page moves you nearer
 instead: 100 gives people the size they have in the flat game, 0 leaves you where
-the camera is. **Hide characters at your eyes** hides someone who stands right in
+the camera is. You stop about 35 cm from the nearest face; **L3 + Y** can bring you a
+little nearer. **Hide characters at your eyes** hides someone who stands right in
 front of your face but is not in the flat shot. With **Story camera nudge** on, as
 supplied, **L3 + Y** and **L3 + X** move you nearer and farther during a scene.
 These work in full VR with the game camera.
@@ -148,7 +149,8 @@ edges.
 
 Start and stop on the **Record** page, or in the launcher under **Troubleshooting →
 More options → Developer tools**. Recording needs SteamVR or the bundled simulator.
-It runs, in parts of five minutes, until you stop it or the game closes.
+It runs until you stop it or the game closes; a new file begins every 30 minutes. It
+also stops when less than 2 GB are free on the drive.
 
 - **Hide player IDs** is on: the game doesn't draw your UID in the corner, the ESC
   menu, your profile, the friends list, the shop or photo mode. That also counts for

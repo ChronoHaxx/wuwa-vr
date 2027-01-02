@@ -498,6 +498,96 @@ detects use mono theatre and story pictures the stereo screen; story scenes keep
 your view unless you choose otherwise. Story-video detection is not yet confirmed
 on game 3.7. Check its status line on the Cinema page.
 
+**A cutscene film fills the view and moves with the head (game 4.0).** **Fix
+written 30 Dec 2026, not yet seen in the game.** Reported by Indath (25 and
+28 Dec). 4.0 cuts films into 3D story scenes: 3D, film, 3D again.
+- **Cause:** the scene's sequence plays the film with its own player,
+  `MP_SequenceV2`. Automatic cinema only knew `CommonVideoPlayer`. In the
+  owner's recording of the prologue the log names `MP_SequenceV2` in the same
+  second the film fills the view.
+- **Fix:** automatic cinema also switches to mono theatre while `MP_SequenceV2`
+  plays inside a running plot (`wuwa_auto_cinema.lua`).
+- **To check:** the prologue's second film (Lucielle in the mechsuit). The log
+  now writes every start and stop of a player that is not switched for.
+
+**Distant shadows missing in one eye (game 4.0).** **Two causes, both fixed 31 Dec 2026 and
+seen working on the simulator; not yet played in the headset.** Reported by Indath (28 Dec), measured in the owner's recording of
+30 Dec: while flying over Buffalo Rock, distant shadows are missing in one eye for
+0.2 to 0.7 s, then fill in. It happens to either eye.
+- **Cause 1, place (the common one):** `r.Shadow.EnableCSMStable` 1. The light keeps **one**
+  centre per shadow layer (light `+0x2c8`, keyed by layer, not by eye; `0x558f2e0`) and moves it
+  only when it is off by more than 6 % of the layer's radius (`0x9dafe90`). The other eye looks a
+  little to the side, so a strip at its edge lies outside the layer: large shadows are missing
+  there. It shows at a standstill too and stays as long as the view does.
+  - **Fix:** the mod holds `EnableCSMStable` at 0 in stereo (`WuWaViewDetail.hpp`,
+    `shadow_centres`) and gives the game its value back afterwards.
+  - **Seen in the game** (simulator, Buffalo Rock, circle of 30 m at 40 m/s): with 1, all 6 laps
+    show it, 22 of 673 pictures; with 0, none of 6 laps, 0 of 652. Shadows missing in both eyes
+    came back as well (palms on the beach). `CSM.TransitionScale` 0 only removes shadows.
+  - **Cost:** none that could be measured (28.3 and 28.8 frames a second standing, 27.3 and 27.7
+    flying; single pairs differ by up to 9 ms either way).
+  - **Caution:** that head flew 55 m above the character. Close to the character no shadow was
+    missing with 1. The setting is there against shimmering edges: watch for that in the headset.
+- **Cause 2, timing (rare):** the game keeps the sun's shadow layers in a store in the scene, keyed by light,
+  eye and layer, and draws a layer again only when it is due:
+  - the camera moved far enough (`DirectLightCacheNeedOriginChange`: 0.5, 1.5, 5, 7, 9, then
+    50 m), or its interval ran out (`CacheMode3CacheUpdateIntervals`: every frame for the
+    two nearest, up to 60 and 140 frames for the distant ones);
+  - at most three layers a frame (`MaxNumDirectLightCSMCacheUpdatesPerLightPerFrame`). The
+    two nearest take two of the three.
+  - Stock stereo draws the layers once for both eyes. We submit each eye as a family of its
+    own, so **each eye decides for itself**. Fast flight makes layers wait for their turn, the
+    eyes get out of step, and nothing brings them back together afterwards.
+- **Fix:** the second eye takes the first eye's decision in the same picture
+  (`WuWaShadowFollow40.hpp`, hook in `0x4666260`; setting `WuWaStereo_SyncEyeShadows`, on,
+  not in the menu). It holds a renewal back only while both stored layers date from the
+  same picture, so a layer cannot go stale by it. Where they do not (one eye's image was missing,
+  or the eyes started apart), both eyes draw the layer again at once, one layer a picture.
+  Other game versions are left alone.
+- **How the eyes are paired:** by the family's frame number (`+0x6c`). On 4.0 every eye image
+  gets its own number (`0x459b510` counts up on every call), so the second eye's is one higher:
+  the shared scene frame (`WuWaSceneFrame.hpp`) is refused on 4.0. The rule takes both cases.
+- **Shown and checked on a stand-in, without the game** (`dev/test_shadow_follow_real.cpp`): the
+  game's own decision code, with the store it builds and its own intervals, runs from the mapped
+  image outside the game, and two eyes fly past it. Without the fix 19 % of the layers are out of
+  step in very fast flight, and eyes that start apart stay apart for good; a missing eye image is
+  enough. With the fix 0 %, or 2 frames after a missing image, for the same number of layers
+  drawn. At mechsuit speed from a clean start nothing parts, which fits how rare the fault is.
+  It draws no picture, so it cannot show what the shadows look like. The first version of the fix
+  left a layer apart for up to 78 frames after a missing image; the stand-in found that.
+- A small Unreal scene would not show the fault: the per-eye store is this game's own addition.
+- Also: the rule on made-up timers (`dev/test_shadow_follow40.cpp`) and the hook in the game's own
+  code bytes (`dev/test_shadow_follow_hook.cpp`).
+- **Seen in the game** (Test 44, same flight): without the fix up to 2.5 % of a layer's pictures
+  date apart, with it 0.0 % in every layer, over 2,900 pairs; no refusals. One-eye images do
+  occur (82 on the title screen). In the open world the intervals are 1, 4, 6, 8, 12, 58 and 138.
+- **How to check:** the test status `shadow_follow` counts, per layer, how often the
+  second eye would have decided otherwise (`differed`) and how often the two layers date from
+  different frames (`apart`). With the setting on, `apart` must stay near 0.
+- **How to see it:** fast, steady movement in direct sun, looking at the town from
+  the gorge north-west of it. Standing still, head turns, head jumps of 40 m and
+  switching the view do not show it. It is rare: about one lap in five to ten, so a
+  setting needs ten laps or more before it counts as clean.
+- **No game setting fixes it.** Tested on the simulator (31 Dec), still broken (all
+  `r.Shadow.`): `MaxNumDirectLightCSMCacheUpdatesPerLightPerFrame` 64,
+  `DirectLightCacheMaxKeepFrameInterval` 1 (not used in the game's mode 3),
+  `DirectLightCacheNeedOriginChange` 0, alone and with the limit at 64 (then every town shadow
+  was gone in one eye for 2 frames: **not explained**),
+  `DirectCSMStableFrameInterval` 1 (one lap in 14). `CacheDirectLightShadow` 0 was clean in two
+  laps, for 15 to 20 % of the frame rate.
+- **Two of those settings are lists** (`NeedOriginChange`, `UpdateIntervals`). Writing one
+  number back is not a restore: "50" means 0.5 m for every layer. Some comparison laps of that
+  night ran with it.
+- **Never change the cache mode while the game runs.** Setting it to 2 in mid-flight
+  froze the game for good.
+- **For tests:** `r.LightFunctionQuality` 0 removes the drifting cloud shadows, so
+  the sun stays on. The game's clock runs about one hour a minute.
+- **Idea, not built:** let the second eye use the first eye's layers instead of drawing its
+  own. It would save half the sun shadow work, but the near layers are fitted to one eye's
+  view, so the other eye's outer edge would need care.
+- **Separate finding, open:** when the player enters another area, one eye's lighting
+  can fade more slowly for 2 to 4 s (up to 18 % of the distant picture).
+
 **Prerendered movie cutscenes are black (sound and subtitles play).**
 **Untested in our build.**
 - **What the community found:**
@@ -681,6 +771,19 @@ the menu at once.
   any other text by the ID's own digits; `wuwa_uid_hide.lua` sets their alpha to 0 before the game has written the ID into
   them. No box is left. If the HUD's ID cannot be hidden for 5 s of play during a recording, a note in the headset says so.
 - **Not covered:** photos saved earlier with the ID in the picture, names, chat, and web pages the game opens.
+
+**Recording costs frame rate.**
+**Part of it fixed** for 4.0.1 (30 Dec 2026), checked beside the game in the simulator, not in a headset yet.
+- **Seen:** the owner's recordings of 30 Dec 2026 lose 24 to 34 % the moment a recording starts, at 2048 px per eye.
+- **Our part:** each picture went from the graphics card to main memory (33 MB), was converted there and went back to the
+  encoder. Beside the game this took 12 to 20 % of its frame rate and 30 % of the card's drawing time.
+- **What it does now:** the picture stays on the card (`card_picture.hpp`): no loss the test could measure, 4 % of the
+  card's drawing time. Colours, size, sharpness and bitrate are the same. A trial with known pictures runs in a process of
+  its own before a recording; if it fails, crashes or hangs, the older way is used and recording.json says why (`picture`).
+- **Encoders let go of a texture before they have read it.** Used again at once, it puts a later picture in an earlier
+  place of the video. `CardPicture` waits until the sink writer has counted the picture as encoded; `--self-test-order`
+  finds it otherwise.
+- **Not covered:** what SteamVR itself needs to hand out its mirror picture. AMD and Intel cards are untested.
 
 **Full VR falls to a few frames a second after view switches.**
 **Cause likely, not proven** (read from old recordings and code, 25 Dec 2026).

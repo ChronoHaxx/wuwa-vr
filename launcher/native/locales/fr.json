@@ -83,7 +83,7 @@
   "helperStopped": "L'assistant du lanceur ne tourne pas.",
   "recordStop": "Arrêter l'enregistrement",
   "openRecordings": "Ouvrir les enregistrements",
-  "recordPrivacy": "Vérifiez les enregistrements (noms de joueurs, informations de compte, voix) avant de les partager. L'enregistrement se fait en parties de cinq minutes, jusqu'à ce que vous l'arrêtiez ou que le jeu se ferme.",
+  "recordPrivacy": "Vérifiez les enregistrements (noms de joueurs, informations de compte, voix) avant de les partager. L'enregistrement continue jusqu'à ce que vous l'arrêtiez ou que le jeu se ferme ; un nouveau fichier commence toutes les 30 minutes.",
   "controls": "Commandes",
   "report": "Signaler un problème",
   "copyDiagnostics": "Copier le diagnostic",

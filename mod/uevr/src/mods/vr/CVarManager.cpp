@@ -203,6 +203,10 @@ void CVarManager::on_pre_engine_tick(sdk::UGameEngine* engine, float delta) {
         wuwa_view_detail::hidden_check.tick(vr->get_wuwa_controls().steady_objects(),
             own_history && !frozen(wuwa_view_detail::hidden_check.wname), conflict,
             [](float) -> std::optional<float> { return 1.f; });
+        // Only where the shadow store is the reviewed 4.0 one; the same option as the second eye's timing.
+        wuwa_view_detail::shadow_centres.tick(vr->get_wuwa_controls().sync_eye_shadows(),
+            own_history && wuwa_shadow_follow::install_result.load() == 1 && !frozen(wuwa_view_detail::shadow_centres.wname), conflict,
+            [](float) -> std::optional<float> { return 0.f; });
     }
 
     wuwa_test::process_test_request(Framework::get_persistent_dir(), [this](const wchar_t* name) {
@@ -247,7 +251,7 @@ void CVarManager::on_pre_engine_tick(sdk::UGameEngine* engine, float delta) {
                 "VR_WuWaFocusedMotionInput", "VR_ControllersAllowed", "VR_FocusOnGamepadReconnect",
                 "VR_WuWaLguiRedirect", "VR_WuWaLguiMenuRedirect", "VR_WuWaUiWindowSize", "VR_WuWaUiStoryWindowSize", "VR_WuWaUiCharacterTall", "VR_WuWaNativeFrameTiming", "VR_WuWaScreenWait", "VR_WuWaScreenNextFrame", "VR_WuWaWorldLabelsStereo",
                 "VR_WuWaDioramaScale", "VR_WuWaDioramaForwardOffset", "VR_WuWaDioramaRightOffset", "VR_WuWaDioramaUpOffset",
-                "VR_WuWaPlanarEyeParameters", "VR_WuWaGodRayFix", "WuWaStereo_FlatDetailDistance", "WuWaStereo_SteadyObjects", "VR_WuWaStereoTranslucency",
+                "VR_WuWaPlanarEyeParameters", "VR_WuWaGodRayFix", "WuWaStereo_FlatDetailDistance", "WuWaStereo_SteadyObjects", "WuWaStereo_SyncEyeShadows", "VR_WuWaStereoTranslucency",
                 "VR_WuWaHideKuroReflections", "VR_WuWaStereoBasePose", "WuWaStereo_SuppressNpcRim", "WuWaStereo_FullTerrainDetail", "WuWaStereo_HideCutsceneBars",
                 "VR_RenderingMethod", "VR_ExtremeCompatibilityMode",
                 "VR_NativeStereoFix", "VR_HorizontalProjectionOverride", "VR_VerticalProjectionOverride",

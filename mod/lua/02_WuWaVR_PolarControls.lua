@@ -1575,7 +1575,8 @@ function people.body(entry)
     return loc,34,85
 end
 local function tally(stats,reason) stats[reason]=(stats[reason] or 0)+1 end
-function people.scan(pos,rot,fov)
+-- heads_known: faces.read found people by their bones; the slow search over every mesh is left out.
+function people.scan(pos,rot,fov,heads_known)
     local fr=people.frame(pos,rot,fov)
     local found,stats={},{}
     local list=people.objects("Class /Script/Engine.Character")
@@ -1602,7 +1603,7 @@ function people.scan(pos,rot,fov)
         end)
         if not ok then tally(stats,"c_error") elseif info then found[#found+1]=info else tally(stats,"c_"..tostring(reason)) end
     end
-    if #found==0 then
+    if #found==0 and not heads_known then
         local meshes=people.objects("Class /Script/Engine.SkeletalMeshComponent")
         stats.meshes=meshes and #meshes or 0
         local by_owner={}
@@ -1658,27 +1659,34 @@ function lens.blocked(context,pawn,from,dir)
     return nil,tostring(value):sub(1,80)
 end
 -- Depth of field in VR (experiment). The engine leaves depth of field out of
--- stereo views; ShowFlag.DepthOfField=1 asks for it anyway and 2 gives the
--- choice back to the game. Blur size follows the lens: at the headset's wide
+-- most stereo views; ShowFlag.DepthOfField=1 asks for it anyway. With the blur
+-- switched off it is 0 in full VR and on the stereo screen: 2, the game's
+-- choice, still blurred story scenes seen from the free camera (31 Dec 2026).
+-- Mono theatre is a single view and keeps the game's choice. Blur size follows the lens: at the headset's wide
 -- view a dialogue close-up's blur would almost vanish, so in full VR the f-stop
 -- is scaled by the zoom ratio squared, and the focus distance follows the
 -- close-up move. The game rewrites its camera every tick, so both are written
 -- again each frame from the game's own values.
-local dof={want=nil,flag="",wrote_f=nil,wrote_d=nil,base_f=nil,base_d=nil}
-function dof.set_flag(on)
+local dof={on=false,want=nil,flag="",wrote_f=nil,wrote_d=nil,base_f=nil,base_d=nil}
+function dof.set_flag(to)
     local ok,value=pcall(function()
         local cvar=api:get_console_manager():find_variable("ShowFlag.DepthOfField")
         if not cvar then return "missing" end
-        cvar:set_int(on and 1 or 2)
+        cvar:set_int(to)
         return tostring(cvar:get_int())
     end)
     local result=ok and value or ("error: "..tostring(value):sub(1,80))
-    functions.log_info("[WuWaDoF] ShowFlag.DepthOfField "..(on and "on" or "off").." -> "..result)
+    functions.log_info("[WuWaDoF] ShowFlag.DepthOfField "..to.." -> "..result)
     return result
 end
-function dof.update(pcm,fov,dolly)
+-- person: how far the person the shot is about really stands from the game camera, when known. The game often focuses
+-- well behind a face that its own small lens opening still shows sharp. Nearer, the same focus would blur the face, so
+-- the focus is put where the face stays as sharp as in the flat shot (1/face - 1/focus is unchanged by the move).
+function dof.update(pcm,fov,dolly,person)
     local on=enabled("WuWaStereo_DepthOfField")
-    if on~=dof.want then dof.want=on; dof.flag=dof.set_flag(on); dof.wrote_f=nil; dof.wrote_d=nil end
+    local to=on and 1 or enabled("WuWaControls_EffectiveMonoTheatre") and 2 or 0
+    dof.on=on
+    if to~=dof.want then dof.want=to; dof.flag=dof.set_flag(to); dof.wrote_f=nil; dof.wrote_d=nil end
     if not on or not pcm or mode~=0 then return end
     -- Screens use the game's own lens (test 3f), so only full VR needs the lens
     -- compensation; the strength multiplier applies everywhere.
@@ -1698,12 +1706,17 @@ function dof.update(pcm,fov,dolly)
             dof.wrote_f=math.max(0.05,f*kk/strength); pp.DepthOfFieldFstop=dof.wrote_f
         end
         if pp.bOverride_DepthOfFieldFocalDistance and type(d)=="number" and dolly>0 then
-            dof.wrote_d=math.max(10,d-dolly); pp.DepthOfFieldFocalDistance=dof.wrote_d
+            local to=d-dolly
+            if person and person-dolly>=10 then
+                local near=1/(person-dolly)-1/person+1/d
+                if near>1e-5 then to=1/near end
+            end
+            dof.wrote_d=math.max(10,to); pp.DepthOfFieldFocalDistance=dof.wrote_d
         end
     end)
 end
 function dof.text()
-    if not dof.want then return "" end
+    if not dof.on then return "" end
     if dof.flag=="missing" then return lens.part("depth of field: not in this game build") end
     if dof.flag:sub(1,5)=="error" then return lens.part("depth of field: %s",dof.flag) end
     return lens.part("depth of field forced on")
@@ -1796,7 +1809,8 @@ function nearby.start()
     nearby.list=people.objects("Class /Script/Engine.SkeletalMeshComponent") or {}
     nearby.i=1; nearby.found={}; nearby.running=true; nearby.pass_ms=0
 end
-function nearby.reset() nearby.set={}; nearby.list=nil; nearby.running=false; nearby.again=0 end
+-- Who was near stays known through a wide shot (where they are is read fresh each time); faces.pass forgets them.
+function nearby.rest() nearby.list=nil; nearby.running=false; nearby.again=0 end
 -- Continue the pass by up to BUDGET meshes; true when it completes now.
 function nearby.step(pos,budget)
     if not nearby.running then return false end
@@ -1958,15 +1972,13 @@ function hider.tick(ctx)
     if not on then hider.restore("off") end
     if not ctx then
         hider.restore("close-up ended"); hider.next=0
-        if nearby.running or #nearby.set>0 then nearby.reset() end
+        if nearby.running then nearby.rest() end
         return
     end
     if not (on or enabled("WuWaControls_NearHint")) then return end
-    -- A new pass at each cut and about every 2 s; judged again when one ends.
-    if ctx.cut or (not nearby.running and ctx.frames>=nearby.again) then nearby.start() end
+    -- lens.update reads everyone anew at each cut and about every 2 s (faces.pass); judged again when a pass ends.
     if ctx.cut then hider.next=0 end
-    if nearby.step(ctx.pos,64) then
-        nearby.again=ctx.frames+64
+    if lens.pass_done then
         if hider.pending then hider.pending=false; hider.next=0 end
     end
     if ctx.frames<hider.next then return end
@@ -1990,6 +2002,137 @@ function hider.tick(ctx)
             meshes,#nearby.set,bones,(hclock()-t0)*1000,nearby.passes,tostring(nearby.listed or "-"),nearby.pass_ms or 0))
     end
 end
+-- Where people really are (4.0.1). On 1 Jan 2027 the eye ended inside Rover's head: the game focused at 130 cm,
+-- her face was 75 cm from the camera (measured from both eyes of the recording; 50 to 75 % of the focus distance in
+-- five shots of six), and people.scan missed her: story performers are no Engine.Character, and one character far
+-- behind was enough for it to stop looking. So the body joints of everyone within 8 m are read (the same background
+-- pass as hider's), and the eye keeps HEAD cm from every head bone ahead (the face is about 10 cm in front of it) and
+-- BODY cm from other joints and from heads beside it, all along its way from the game camera.
+local faces={HEAD=45,BODY=30,ALONE=0.35,near=25,rigs={},fresh={},close={},rigged=0}
+faces.joints={"Bip001Head","Bip001Neck","Bip001Spine2","Bip001LUpperArm","Bip001RUpperArm","Bip001LForearm","Bip001RForearm",
+    "Bip001LHand","Bip001RHand"}
+function faces.key(i)
+    faces.keys=faces.keys or {}
+    local name=faces.keys[i]
+    if not name then name=hider.fname(faces.joints[i]); faces.keys[i]=name end
+    return name
+end
+-- The joints a mesh has, the head first; false without a head (weapons, hair, animals). Read once per mesh and pass:
+-- the game puts new objects at the addresses of old ones, so what a pass finds is looked up anew (into: its own list).
+function faces.rig(m,into)
+    local rigs=into or faces.rigs
+    local address=m:get_address()
+    local rig=rigs[address]
+    if rig~=nil then return rig end
+    rig=false
+    if m:GetBoneIndex(faces.key(1))>=0 then
+        rig={faces.key(1)}
+        for i=2,#faces.joints do if m:GetBoneIndex(faces.key(i))>=0 then rig[#rig+1]=faces.key(i) end end
+    end
+    rigs[address]=rig
+    return rig
+end
+-- How far along the view the eye may go before it is nearer than reach to a point; nil: never nearer.
+function faces.stop(t,off,reach)
+    if t<=0 or off>=reach then return nil end
+    return math.max(0,t-math.sqrt(reach*reach-off*off))
+end
+-- Everyone near the game camera: the head's depth, whether the flat shot shows it, and the way free before them.
+function faces.read(pos,rot,fov,meshes)
+    local fr=people.frame(pos,rot,fov)
+    local list,room,skipped,seen={},nil,0,{}
+    for _,m in ipairs(meshes) do
+        pcall(function()
+            if not alive(m) then return end
+            local rig=faces.rig(m)
+            if not rig then return end
+            local owner=m:get_outer()
+            local key=owner and owner:get_address() or m:get_address()
+            if seen[key] then return end   -- body, face and hair can be separate meshes on the same bones
+            if m.bVisible==false or m.bHiddenInGame==true or owner and owner.bHidden==true then skipped=skipped+1; return end
+            local one
+            for i,name in ipairs(rig) do
+                local p=point(m:GetSocketLocation(name))
+                if valid(p) then
+                    local v={x=p.x-pos.x,y=p.y-pos.y,z=p.z-pos.z}
+                    local t=v.x*fr.f.x+v.y*fr.f.y+v.z*fr.f.z
+                    local off=math.sqrt(math.max(0,v.x^2+v.y^2+v.z^2-t*t))
+                    local stop=faces.stop(t,off,i==1 and off<t and faces.HEAD or faces.BODY)
+                    if stop and (not room or stop<room) then room=stop end
+                    if i==1 then
+                        seen[key]=true
+                        local x=math.abs(v.x*fr.right.x+v.y*fr.right.y)
+                        local z=math.abs(v.x*fr.up.x+v.y*fr.up.y+v.z*fr.up.z)
+                        -- A head bone sits low in the head: 12 cm of margin around the flat picture.
+                        one={mesh=m,t=t,off=off,angle=off/math.max(t,1),inside=t>10 and x<=t*fr.th+12 and z<=t*fr.tv+12}
+                        if t<-100 or off>200 then break end   -- nothing of them is in the way
+                    end
+                elseif i==1 then return end
+            end
+            if one then list[#list+1]=one end
+        end)
+    end
+    return list,room,skipped
+end
+-- The person a shot is about: the head in the picture nearest its middle, not behind what the game focuses on.
+function faces.subject(list,focus)
+    local best
+    for _,h in ipairs(list) do
+        if h.inside and h.t<=focus+30 and (not best or h.angle<best.angle) then best=h end
+    end
+    return best
+end
+function faces.text(list,room,skipped)
+    local near={}
+    for _,h in ipairs(list) do if h.t>0 and h.t<600 then near[#near+1]=h end end
+    table.sort(near,function(a,b) return a.t<b.t end)
+    local out={}
+    for i=1,math.min(4,#near) do out[i]=string.format("%.0f/%.0f%s",near[i].t,near[i].off,near[i].inside and "" or " out") end
+    return string.format("heads=%d [%s] free=%s hidden_rigs=%d",#list,table.concat(out,", "),room and string.format("%.0f",room) or "all",skipped or 0)
+end
+-- At a cut, and again when the background pass after it has read everyone: who the shot is about and how far the eye
+-- may go. Within a shot only someone coming nearer changes it (4 cm of slack, so that a nodding head does not rock
+-- the view); the game camera's own move counts as in lens.follow.
+function faces.pick(pos,rot,fov)
+    local list,room,skipped=faces.read(pos,rot,fov,nearby.set)
+    lens.heads=faces.text(list,room,skipped)
+    faces.close={}
+    for _,h in ipairs(list) do if h.t>-100 and h.t<500 and h.off<200 then faces.close[#faces.close+1]=h.mesh end end
+    lens.room,lens.room_pos,lens.room_f=room,pos,lens.forward(rot)
+    local who=lens.subject_focus and faces.subject(list,lens.subject_focus)
+    if who then
+        lens.subject,lens.cut_subject,lens.subject_kind=who.t,who.t,"subject"
+        lens.cut_pos,lens.cut_f=pos,lens.room_f
+    elseif lens.subject_kind=="subject" then
+        lens.subject,lens.cut_subject,lens.subject_kind=lens.subject_focus,lens.subject_focus,"game focus"
+        lens.cut_pos,lens.cut_f=pos,lens.room_f
+    end
+    return #list>0
+end
+function faces.room(pos)
+    if not lens.room then return nil end
+    local a,f=lens.room_pos,lens.room_f
+    return math.max(0,lens.room-((pos.x-a.x)*f.x+(pos.y-a.y)*f.y+(pos.z-a.z)*f.z))
+end
+function faces.watch(pos,rot,fov)
+    local _,room=faces.read(pos,rot,fov,faces.close)
+    local had=faces.room(pos)
+    if room and (not had or room<had-4) then lens.room,lens.room_pos,lens.room_f=room,pos,lens.forward(rot) end
+end
+-- The background pass over every mesh: at each cut, then every 2 s while characters at your eyes are hidden, else
+-- every 6 s; true in the frame it completes. With nobody known (a scene's first close-up, or none for half a minute) it
+-- runs through at once, hidden in the cut.
+function faces.pass(pos,cut,frames,hiding)
+    if cut and now()-(faces.read_at or 0)>30 then nearby.set={} end
+    if cut or (not nearby.running and frames>=nearby.again) then nearby.start(); faces.rigged=0; faces.fresh={} end
+    local all=cut and #nearby.set==0 and frames>=(faces.empty_until or 0)
+    local done=nearby.step(pos,all and 4096 or 64)
+    -- Their bones are looked up as they are found, a few a frame.
+    local found=done and nearby.set or nearby.found or {}
+    while faces.rigged<#found do faces.rigged=faces.rigged+1; pcall(faces.rig,found[faces.rigged],faces.fresh) end
+    if done then faces.rigs=faces.fresh; faces.read_at=now(); nearby.again=frames+(hiding and 64 or 192); faces.empty_until=#nearby.set==0 and frames+64 or 0 end
+    return done
+end
 -- At a cut: the subject is the game's real focus, or nothing (the eye stays at
 -- the game camera). No guesses: the centre trace passes through characters and
 -- a far wall moved the eye through Shorekeeper in 3i; the people search picked
@@ -2003,10 +2146,12 @@ function lens.pick(pcm,pos,rot,fov)
     lens.frame_nearest=nil
     lens.subject=lens.subject_focus
     lens.subject_kind=lens.subject and "game focus" or nil
+    local ok_faces,heads_known=pcall(faces.pick,pos,rot,fov)
+    if not ok_faces then lens.heads="heads: error "..tostring(heads_known):sub(1,80); lens.room=nil; heads_known=false end
     local behind=lens.subject and number("WuWaControls_LensSubject",0,0,1)==0
     -- The near clip needs anyone in the 2D frame, with or without a focus.
     if behind or nearclip.setting()>10 then
-        local ok,found,stats=pcall(people.scan,pos,rot,fov)
+        local ok,found,stats=pcall(people.scan,pos,rot,fov,heads_known)
         if ok then lens.people_stats=stats else lens.people_stats="error "..tostring(found):sub(1,80); found=nil end
         lens.people_seen=found and #found or nil
         lens.frame_nearest=nearclip.nearest(found)
@@ -2024,11 +2169,14 @@ function lens.follow(pcm,pos,rot,fov,how)
     local pawn=api:get_local_pawn(0); local pc=api:get_player_controller(0)
     lens.subject_trace=lens.blocked(pawn or pc,pawn,pos,lens.forward(rot))
     lens.live_focus=lens.real_focus(pcm)
+    pcall(faces.watch,pos,rot,fov)
     if how==0 then
         local settling=lens.cut_time and now()-lens.cut_time<1.0
-        if settling and lens.live_focus and math.abs(lens.live_focus-(lens.cut_subject or 0))>1 then
+        if settling and lens.live_focus and math.abs(lens.live_focus-(lens.subject_focus or 0))>1 then
+            lens.subject_focus=lens.live_focus
             lens.subject,lens.cut_subject,lens.subject_kind=lens.live_focus,lens.live_focus,"game focus"
             lens.cut_pos,lens.cut_f=pos,lens.forward(rot)
+            pcall(faces.pick,pos,rot,fov)
             return
         end
         if lens.cut_pos and lens.cut_subject then
@@ -2038,7 +2186,7 @@ function lens.follow(pcm,pos,rot,fov,how)
         return
     end
     -- Follow the focus (3h behaviour): the subject is the live focus.
-    if lens.live_focus then lens.subject=lens.live_focus end
+    if lens.live_focus and lens.subject_kind~="subject" then lens.subject=lens.live_focus end
 end
 function lens.update()
     local pc=api:get_player_controller(0)
@@ -2081,12 +2229,22 @@ function lens.update()
     lens.pos,lens.rot=pos,rot
     lens.frames=(lens.frames or 0)+1
     local how=number("WuWaControls_LensFollow",0,0,2)
+    local ok_pass,everyone=pcall(faces.pass,pos,cut,lens.frames,hiding)
+    lens.pass_done=ok_pass and everyone
     if cut then
         lens.shot=lens.shot+1
         lens.pick(pcm,pos,rot,fov)
         lens.cut_pos,lens.cut_f,lens.cut_subject,lens.cut_time=pos,lens.forward(rot),lens.subject,now()
         lens.next_follow=lens.frames+8
         lens.next_people=lens.frames+16
+        lens.look_again=not lens.pass_done
+    elseif lens.pass_done and lens.look_again then
+        -- The first pass since the cut has read everyone: people who came with it count now.
+        lens.look_again=false
+        local before=lens.heads
+        pcall(faces.pick,pos,rot,fov)
+        if lens.heads~=before then functions.log_info(string.format("[WuWaLens] shot=%d people read: %s subject=%s",lens.shot,lens.heads,
+            lens.subject and string.format("%.0f (%s)",lens.subject,lens.subject_kind) or "none")) end
     elseif how~=1 and lens.frames>=(lens.next_follow or 0) then
         lens.next_follow=lens.frames+8
         local ok=pcall(lens.follow,pcm,pos,rot,fov,how)
@@ -2103,9 +2261,9 @@ function lens.update()
         local clip=nearclip.wanted(0)
         nearclip.publish(clip)
         if cut then
-            functions.log_info(string.format("[WuWaLens] shot=%d fov=%.1f subject=none people=%s [%s] trace=%s near_clip=%d",
+            functions.log_info(string.format("[WuWaLens] shot=%d fov=%.1f subject=none people=%s [%s] trace=%s near_clip=%d %s",
                 lens.shot,fov,tostring(lens.people_seen or "-"),tostring(lens.people_stats or ""),
-                tostring(lens.subject_trace and math.floor(lens.subject_trace) or "none"),clip))
+                tostring(lens.subject_trace and math.floor(lens.subject_trace) or "none"),clip,tostring(lens.heads)))
         end
         lens.publish(lens.part("Close-up at %s degrees: the game sets no focus in this shot, view at the game camera",
             string.format("%.0f",fov)),nearclip.text(clip),dof.text()); return
@@ -2113,7 +2271,12 @@ function lens.update()
     -- The subject keeps strength^1 of its 2D size: distance d becomes d*k^strength.
     local k=math.tan(math.rad(fov)/2)/math.tan(math.rad(90)/2)
     local d=lens.subject
+    -- The closest distance counts from the face, and never less than faces.HEAD from the head bone.
+    local person=lens.subject_kind=="subject"
+    if person then nearest=math.max(nearest+10,faces.HEAD) end
     local target=math.max(0,d-math.max(nearest,d*k^strength))
+    -- Nobody found: the focus is no proof of where a person stands (see faces), so only a part of the way.
+    if not person then target=math.min(target,d*faces.ALONE) end
     if lens.subject_trace then target=math.min(target,math.max(0,lens.subject_trace-nearest)) end
     -- Never past what the game focuses on (3i: pushed past the focused person,
     -- the blur's focus ended 10 cm away and smeared everything).
@@ -2124,6 +2287,8 @@ function lens.update()
         local limit=math.max(0,lens.foreground-math.max(nearest,30))
         if limit<target then target=limit; held=true end
     end
+    local room=faces.room(pos)
+    if room and room<target then target=room end
     -- Without the game's focus or a person the trace is only a guess (often a far wall): at most 1 m.
     if lens.subject_kind=="trace" then target=math.min(target,100) end
     -- Ease toward the target within a shot (0.35 s, at most 1.5 m/s); jump at a cut.
@@ -2140,7 +2305,7 @@ function lens.update()
     end
     lens.eased_at=t
     local dolly=lens.dolly
-    dof.update(pcm,fov,dolly)
+    dof.update(pcm,fov,dolly,person and d or nil)
     lens.ctx={pos=pos,rot=rot,fov=fov,cut=cut,dolly=dolly,frames=lens.frames}
     local clip=nearclip.wanted(dolly)
     nearclip.publish(clip)
@@ -2150,11 +2315,11 @@ function lens.update()
     if held then stop=lens.part("held behind the person in front (%s m)",string.format("%.1f",lens.foreground/100))
     elseif dolly>0 and d-dolly<=nearest+1 then stop=lens.part("stopped at the closest %s cm",string.format("%.0f",nearest)) end
     if cut then
-        functions.log_info(string.format("[WuWaLens] shot=%d fov=%.1f subject=%.0f (%s) people=%s [%s] foreground=%s focus=%s trace=%s dolly=%.0f strength=%.2f nearest=%.0f near_clip=%d%s",
+        functions.log_info(string.format("[WuWaLens] shot=%d fov=%.1f subject=%.0f (%s) people=%s [%s] foreground=%s focus=%s trace=%s dolly=%.0f strength=%.2f nearest=%.0f near_clip=%d %s%s",
             lens.shot,fov,d,tostring(lens.subject_kind),tostring(lens.people_seen or "-"),tostring(lens.people_stats or ""),
             tostring(lens.foreground and math.floor(lens.foreground) or "none"),
             tostring(lens.subject_focus and math.floor(lens.subject_focus) or "none"),
-            tostring(lens.subject_trace and math.floor(lens.subject_trace) or "none"),dolly,strength,nearest,clip,
+            tostring(lens.subject_trace and math.floor(lens.subject_trace) or "none"),dolly,strength,nearest,clip,tostring(lens.heads),
             lens.trace_error and (" trace_error="..lens.trace_error) or ""))
     end
     lens.publish(text,stop,nearclip.text(clip),dof.text())
@@ -2231,7 +2396,10 @@ function story.update()
         -- Never through the person Close-up match aims at.
         story.reach=100
         if lens.ctx and lens.subject then
-            story.reach=math.max(0,math.min(100,lens.subject-lens.dolly-number("WuWaControls_LensNearest",10,5,150)))
+            -- Your own nudge may come nearer than Close-up match does, but not into a head found by its bones.
+            local stop=number("WuWaControls_LensNearest",10,5,150)
+            if lens.subject_kind=="subject" then stop=math.max(stop+10,faces.near) end
+            story.reach=math.max(0,math.min(100,lens.subject-lens.dolly-stop))
         end
         story.applied=math.max(-150,math.min(story.reach,story.offset))
         -- The hider places the eyes from the close-up move: include the nudge.

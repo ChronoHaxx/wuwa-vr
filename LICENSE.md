@@ -21,7 +21,8 @@ Copyright (c) 2026 ChronoHaxx. The [MIT license](LICENSES/MIT.md) applies to:
   `dev/configure-sharing.py` and `dev/test_configure_sharing.py`.
 - The original GitHub issue/PR templates, funding configuration and website
   export README/workflow under `.github/` and `release/`.
-- The original clean-recording helper `dev/steamvr-capture/record.cpp`,
+- The original clean-recording helper `dev/steamvr-capture/record.cpp` with
+  `card_picture.hpp`, `test_pictures.hpp` and `fake-openvr.cpp` beside it,
   `dev/record-wuwa.py`, and `dev/recording-replay.html`. Their dependencies retain
   their own notices; this does not extend the grant to the injected backend.
 

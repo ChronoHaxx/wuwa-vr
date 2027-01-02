@@ -129,8 +129,8 @@ self-port refuses that, so the UI needed its own reviewed table: [UI-4.0-PORT.md
    ```
    The simulation on 3.7 must stay well under 90% of ranges unchanged (44/68 on 17 Nov), the
    share at which the plugin treats a build as 3.8 (`build38()` in `utility/WuWaSelfPort.hpp`).
-   The same for 4.0 (`WuWaLgui40.hpp`, `WuWaRender40.hpp`, `WuWaGodRay40.hpp`), simulated on 3.8
-   (44/78 on 25 Dec):
+   The same for 4.0 (`WuWaLgui40.hpp`, `WuWaRender40.hpp`, `WuWaGodRay40.hpp`, `WuWaShadowFollow40.hpp`), simulated on 3.8
+   (44/80 on 31 Dec):
    ```powershell
    # PowerShell, in the repository
    python launcher\dev\wuwa_self_port_table.py --reviewed40 --image ..\data\game-4.0\client-6b203acb-kuro.bin --header mod\uevr\src\utility\WuWaSelfPortTable40.hpp --simulate ..\data\game-3.8\client-6ae17e03-kuro.bin

@@ -30,7 +30,10 @@
 #include <atomic>
 #include <mutex>
 #include <functional>
+#include <memory>
 #include "slow_game.hpp"
+#include "card_picture.hpp"
+#include "test_pictures.hpp"
 using Microsoft::WRL::ComPtr;
 using Json=nlohmann::json;
 static void check(HRESULT value) { if (FAILED(value)) throw std::runtime_error("HRESULT "+std::to_string(value)); }
@@ -42,13 +45,34 @@ static bool steamvr_running() {
     if (Process32FirstW(snap,&p)) do { if (_wcsicmp(p.szExeFile,L"vrserver.exe")==0) found=true; } while (Process32NextW(snap,&p));
     CloseHandle(snap); return found;
 }
+// A picture on its way to the encoder: still on the graphics card, or (the older path) as bytes in main memory.
+struct Picture {
+    CardPicture::Held on_card; std::vector<BYTE> bytes;
+};
 struct Encoder {
     ComPtr<IMFSinkWriter> writer; DWORD stream{},sound{}; UINT w{},h{}; bool has_sound{};
+    std::unique_ptr<CardPicture> card;  // set: pictures stay on the graphics card (card_picture.hpp)
+    // On the card the video's even places (one per 1/rate s) are filled here; on the older path Media Foundation does it.
+    // Editors expect even frame times. A picture takes the place nearest to its time and stays until the next one; the
+    // first one also fills what came before it.
+    CardPicture::Held held; bool held_shown{}; LONGLONG place{}; UINT rate{}; uint64_t repeated{},skipped{};
+    std::function<void()> alive;  // told at every place filled: catching up after a late start can take a while
+    DWORD patience_ms{100};  // how long a repeated picture may wait for a free texture; the tests feed faster than real time
     std::mutex lock;  // the sound thread writes beside the picture loop
+    // The newest picture waits until the next one's place is known: in a fragmented MP4 only the lengths of the pictures
+    // place them. Pictures left out while the card was too busy used to be cut out of the video that way, and the picture
+    // ran ahead of the sound: by 8.4 s in a part of 1 Jan 2027.
+    CardPicture::Held last; LONGLONG last_place{};
     // high: H.264 High profile. sound_rate (44100 or 48000): adds a stereo AAC track fed by add_sound.
-    void open(const std::filesystem::path& path,UINT width,UINT height,UINT fps,UINT bitrate=16000000,bool high=false,UINT sound_rate=0) {
-        w=width; h=height;
-        ComPtr<IMFAttributes> attrs; check(MFCreateAttributes(&attrs,3));
+    // on_card: the device the pictures are drawn with (CardPicture::make_device); without it they come as bytes.
+    void open(const std::filesystem::path& path,UINT width,UINT height,UINT fps,UINT bitrate=16000000,bool high=false,UINT sound_rate=0,
+              ID3D11Device* on_card=nullptr) {
+        w=width; h=height; release(); place=0; rate=fps; repeated=skipped=0;
+        ComPtr<IMFAttributes> attrs; check(MFCreateAttributes(&attrs,4));
+        if (on_card) {
+            card=std::make_unique<CardPicture>(); card->open(on_card,w,h); card->finished=[this] { return encoded(); };
+            check(attrs->SetUnknown(MF_SINK_WRITER_D3D_MANAGER,card->manager.Get()));
+        }
         check(attrs->SetUINT32(MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS,TRUE));
         // Fragmented MP4 (19 Oct 2026): what was written stays playable if this process dies before Finalize.
         // SteamVR quitting after the headset dropped out ended a recorder mid-part and left an mdat with no index.
@@ -63,10 +87,10 @@ struct Encoder {
         check(MFSetAttributeSize(out.Get(),MF_MT_FRAME_SIZE,w,h)); check(MFSetAttributeRatio(out.Get(),MF_MT_FRAME_RATE,fps,1));
         check(MFSetAttributeRatio(out.Get(),MF_MT_PIXEL_ASPECT_RATIO,1,1)); check(writer->AddStream(out.Get(),&stream));
         check(MFCreateMediaType(&in)); check(in->SetGUID(MF_MT_MAJOR_TYPE,MFMediaType_Video));
-        check(in->SetGUID(MF_MT_SUBTYPE,MFVideoFormat_RGB32)); check(in->SetUINT32(MF_MT_INTERLACE_MODE,MFVideoInterlace_Progressive));
+        check(in->SetGUID(MF_MT_SUBTYPE,card?MFVideoFormat_NV12:MFVideoFormat_RGB32)); check(in->SetUINT32(MF_MT_INTERLACE_MODE,MFVideoInterlace_Progressive));
         check(MFSetAttributeSize(in.Get(),MF_MT_FRAME_SIZE,w,h)); check(MFSetAttributeRatio(in.Get(),MF_MT_FRAME_RATE,fps,1));
         check(MFSetAttributeRatio(in.Get(),MF_MT_PIXEL_ASPECT_RATIO,1,1));
-        check(in->SetUINT32(MF_MT_DEFAULT_STRIDE,w*4));
+        if (!card) check(in->SetUINT32(MF_MT_DEFAULT_STRIDE,w*4));
         check(writer->SetInputMediaType(stream,in.Get(),nullptr));
         if (sound_rate) {
             // 192 kbit/s AAC-LC; the Windows AAC encoder takes 16-bit PCM at 44.1 or 48 kHz.
@@ -93,9 +117,51 @@ struct Encoder {
         std::lock_guard guard(lock); if (writer) check(writer->WriteSample(target,sample.Get()));
     }
     void add(const std::vector<BYTE>& pixels,LONGLONG timestamp,LONGLONG duration) { write(stream,pixels.data(),pixels.size(),timestamp,duration); }
+    // Hands the picture over; it is empty afterwards. On the card it is shown from its time on until another one arrives.
+    void add(Picture& picture,LONGLONG timestamp,LONGLONG duration) {
+        if (!card) { add(picture.bytes,timestamp,duration); picture.bytes.clear(); return; }
+        const auto at=nearest(timestamp); show_until(at); held=std::move(picture.on_card); held_shown=false; show_until(at+1);
+    }
+    CardPicture::Finished encoded() {
+        MF_SINK_WRITER_STATISTICS s{sizeof(s)}; std::lock_guard guard(lock);
+        if (!writer || FAILED(writer->GetStatistics(stream,&s))) return {};
+        return {s.qwNumSamplesEncoded,s.qwNumSamplesEncoded?s.llLastTimestampEncoded-time_of(5):0};
+    }
+    LONGLONG time_of(LONGLONG at) const { return at*10000000/rate; }
+    LONGLONG nearest(LONGLONG time) const { return (time*rate+5000000)/10000000; }
+    // On the card: fills the places that no picture taken from now on can get. Called on every turn of the loop, also in a
+    // pause, so that a long still never has to be caught up with at once.
+    void fill(LONGLONG now) { show_until(nearest(now)); }
+    void show_until(LONGLONG end) {
+        if (!card || !held) return;
+        for (;place<end;++place) {
+            if (alive) alive();
+            const auto shown=held_shown?card->again(held,patience_ms):held;
+            if (!shown) { skipped+=end-place; place=end; return; }  // the last picture stays up longer
+            push(shown,place); if (held_shown) ++repeated; held_shown=true;
+        }
+    }
+    void push(CardPicture::Held picture,LONGLONG at) {
+        const auto before=last; const auto before_at=last_place;
+        { std::lock_guard guard(lock); write_last(at); last=std::move(picture); last_place=at; }
+        if (before) card->given(before,time_of(before_at));
+    }
+    // Under the lock. end: the place at which something else is shown.
+    void write_last(LONGLONG end) {
+        if (!last || !writer) return;
+        const auto sample=card->sample(last,time_of(last_place),time_of(std::max(end,last_place+1))-time_of(last_place)); last.reset();
+        check(writer->WriteSample(stream,sample.Get()));
+    }
+    // The end of the video: the last picture is shown at least once.
+    void finish_pictures(LONGLONG now) { fill(now); if (!held_shown) show_until(place+1); std::lock_guard guard(lock); write_last(place); }
+    // A video that did not open: nothing of it is kept.
+    void abandon() { writer.Reset(); has_sound=false; release(); }
+    // Before Media Foundation shuts down, on the thread that adds pictures.
+    void release() { alive=nullptr; held.reset(); last.reset(); card.reset(); }
     // Interleaved stereo 16-bit frames.
     void add_sound(const int16_t* frames,size_t count,LONGLONG timestamp,LONGLONG duration) { write(sound,frames,count*4,timestamp,duration); }
-    void close() { std::lock_guard guard(lock); if (writer) { const auto result=writer->Finalize(); writer.Reset(); check(result); } }
+    // at_once: after a stall or an error. The newest picture is given up then: a blocked driver would hold up the end of the file with it.
+    void close(bool at_once=false) { std::lock_guard guard(lock); if (writer) { if (!at_once) write_last(last_place+1); const auto result=writer->Finalize(); writer.Reset(); check(result); } }
 };
 // A capture call that never returns must not cost the part (19 Oct 2026: SteamVR lost the headset, the mirror
 // read blocked, the game closed unseen and SteamVR's shutdown ended the recorder before Finalize). The loop
@@ -193,14 +259,42 @@ struct GpuLog {
         return r;
     }
 };
+// A small file that is on the disk, whole, when this returns: written beside it first, then put in its place. The blue
+// screen of 1 Jan 2027 left recording.json with its length and nothing but zeros in it.
+static void save_report(const std::filesystem::path& path,const Json& report) {
+    const auto text=report.dump(2)+'\n'; auto beside=path; beside+=L".new";
+    const HANDLE file=CreateFileW(beside.c_str(),GENERIC_WRITE,FILE_SHARE_READ,nullptr,CREATE_ALWAYS,FILE_ATTRIBUTE_NORMAL,nullptr);
+    DWORD wrote{}; bool good=file!=INVALID_HANDLE_VALUE && WriteFile(file,text.data(),DWORD(text.size()),&wrote,nullptr) && wrote==text.size() && FlushFileBuffers(file);
+    if (file!=INVALID_HANDLE_VALUE) CloseHandle(file);
+    good=good && MoveFileExW(beside.c_str(),path.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH);
+    if (!good) { DeleteFileW(beside.c_str()); std::ofstream(path)<<text; }
+}
+// While a part runs, looked at every 5 s: is the drive nearly full (a part can be 10 GB, the launcher only looks between
+// parts)? And what was recorded so far is put on the disk itself, so that a crash of the PC costs seconds.
+struct DiskWatch {
+    std::filesystem::path folder; HANDLE video=INVALID_HANDLE_VALUE; ULONGLONG at{},least=2048; std::atomic<bool> done{false}; std::atomic<bool> low{false}; std::thread worker;
+    void start(const std::filesystem::path& out,const std::filesystem::path& file) {
+        folder=out; wchar_t asked[16]{}; if (GetEnvironmentVariableW(L"WUWA_RECORDER_MIN_FREE_MB",asked,16)) least=_wtoi64(asked);
+        video=CreateFileW(file.c_str(),GENERIC_WRITE,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,OPEN_EXISTING,0,nullptr);
+        worker=std::thread([this] {
+            while (true) {
+                ULARGE_INTEGER free{}; if (GetDiskFreeSpaceExW(folder.c_str(),&free,nullptr,nullptr) && free.QuadPart/1048576<least) low=true;
+                for (int i=0;i<50 && !done;++i) Sleep(100);
+                if (done) return; if (video!=INVALID_HANDLE_VALUE) FlushFileBuffers(video);
+            }
+        });
+    }
+    void finish() { done=true; if (worker.joinable()) worker.join(); if (video!=INVALID_HANDLE_VALUE) CloseHandle(video); video=INVALID_HANDLE_VALUE; }
+    ~DiskWatch() { finish(); }
+};
 // After a stall: the report first (the launcher reads it), then Finalize for at most 5 s (the fragments already
 // play without it), then exit. A blocked OpenVR or D3D call keeps the process from ending any other way.
 [[noreturn]] static void end_stalled(const std::filesystem::path& out,Json report,Encoder& encoder) {
     report["status"]="recorded"; report["end_reason"]="recorder_stalled";
-    report["stall_note"]="The capture loop stopped responding (SteamVR or the headset went away); the video ends at the last saved fragment.";
-    try { std::ofstream(out/L"recording.json")<<report.dump(2)<<'\n'; } catch (...) {}
+    if (!report.contains("stall_note")) report["stall_note"]="The capture loop stopped responding (SteamVR or the headset went away); the video ends at the last saved fragment.";
+    try { save_report(out/L"recording.json",report); } catch (...) {}
     std::atomic<bool> closed{false};
-    std::thread([&encoder,&closed] { try { encoder.close(); } catch (...) {} closed=true; }).detach();
+    std::thread([&encoder,&closed] { try { encoder.close(true); } catch (...) {} closed=true; }).detach();
     for (int i=0;i<50 && !closed;++i) Sleep(100);
     std::cout<<report.dump()<<std::endl;
     ExitProcess(0);
@@ -513,20 +607,48 @@ struct Eye {
             throw std::runtime_error("Unsupported mirror format");
     }
 };
+// Media Foundation draws with the same context from its own threads: a row of calls that belong together holds it.
+struct Alone {
+    ComPtr<ID3D10Multithread> guard;
+    explicit Alone(ID3D11DeviceContext* context) { if (SUCCEEDED(context->QueryInterface(IID_PPV_ARGS(&guard)))) guard->Enter(); }
+    ~Alone() { if (guard) guard->Leave(); }
+    Alone(const Alone&)=delete; Alone& operator=(const Alone&)=delete;
+};
+// What a drawer leaves on the card: the finished picture, a view of it for the encoder's conversion, and the texture
+// main memory reads it through (the older path, the tests and the check of the first picture).
+struct Drawn {
+    ComPtr<ID3D11Texture2D> target,staging; ComPtr<ID3D11ShaderResourceView> shown; UINT width{},height{};
+    void bytes(ID3D11DeviceContext* context,std::vector<BYTE>& out) const {
+        context->CopyResource(staging.Get(),target.Get());
+        D3D11_MAPPED_SUBRESOURCE map{}; check(context->Map(staging.Get(),0,D3D11_MAP_READ,0,&map));
+        out.resize(static_cast<size_t>(width)*height*4);
+        for (UINT y=0;y<height;++y) memcpy(out.data()+static_cast<size_t>(y)*width*4,
+            static_cast<const BYTE*>(map.pData)+static_cast<size_t>(y)*map.RowPitch,width*4);
+        context->Unmap(staging.Get(),0);
+    }
+    // False when the encoder still holds every texture of the pool: leave this picture out, the video keeps the last one.
+    bool take(ID3D11DeviceContext* context,Encoder& encoder,Picture& out,DWORD patience_ms=100) const {
+        if (!encoder.card) { bytes(context,out.bytes); return true; }
+        out.on_card=encoder.card->make(shown.Get(),patience_ms); return out.on_card!=nullptr;
+    }
+};
+static ComPtr<ID3D11ShaderResourceView> shown_view(ID3D11Device* device,ID3D11Texture2D* texture) {
+    // The stored values as they are, whatever the draw target's view made of them.
+    D3D11_SHADER_RESOURCE_VIEW_DESC d{}; d.Format=DXGI_FORMAT_B8G8R8A8_UNORM; d.ViewDimension=D3D11_SRV_DIMENSION_TEXTURE2D; d.Texture2D.MipLevels=1;
+    ComPtr<ID3D11ShaderResourceView> view; check(device->CreateShaderResourceView(texture,&d,&view)); return view;
+}
 // Resize each eye on the GPU, then read back only the final SBS dimensions.
 // The former CPU bilinear loop read full 2700x2880 mirrors and managed only
 // ~10.7 new captures/sec in the owner's first 30-fps recording.
-struct StereoResize {
-    ComPtr<ID3D11Texture2D> target,staging;
+struct StereoResize : Drawn {
     ComPtr<ID3D11RenderTargetView> linear,srgb;
     ComPtr<ID3D11VertexShader> vs; ComPtr<ID3D11PixelShader> ps;
     ComPtr<ID3D11SamplerState> sampler;
-    UINT width{},height{};
     void open(ID3D11Device* device,UINT eye_width,UINT eye_height) {
         width=eye_width*2; height=eye_height;
         D3D11_TEXTURE2D_DESC d{}; d.Width=width; d.Height=height; d.MipLevels=d.ArraySize=1;
-        d.Format=DXGI_FORMAT_B8G8R8A8_TYPELESS; d.SampleDesc.Count=1; d.BindFlags=D3D11_BIND_RENDER_TARGET;
-        check(device->CreateTexture2D(&d,nullptr,&target));
+        d.Format=DXGI_FORMAT_B8G8R8A8_TYPELESS; d.SampleDesc.Count=1; d.BindFlags=D3D11_BIND_RENDER_TARGET|D3D11_BIND_SHADER_RESOURCE;
+        check(device->CreateTexture2D(&d,nullptr,&target)); shown=shown_view(device,target.Get());
         D3D11_RENDER_TARGET_VIEW_DESC rv{}; rv.ViewDimension=D3D11_RTV_DIMENSION_TEXTURE2D;
         rv.Format=DXGI_FORMAT_B8G8R8A8_UNORM; check(device->CreateRenderTargetView(target.Get(),&rv,&linear));
         rv.Format=DXGI_FORMAT_B8G8R8A8_UNORM_SRGB; check(device->CreateRenderTargetView(target.Get(),&rv,&srgb));
@@ -548,7 +670,9 @@ float4 pixel(V v):SV_Target { return float4(eye.Sample(smp,v.uv).rgb,1); }
         check(device->CreateSamplerState(&s,&sampler));
     }
     void read(ID3D11DeviceContext* context,ID3D11ShaderResourceView* left,ID3D11ShaderResourceView* right,
-              bool left_srgb,bool right_srgb,std::vector<BYTE>& output) {
+              bool left_srgb,bool right_srgb,std::vector<BYTE>& output) { draw(context,left,right,left_srgb,right_srgb); bytes(context,output); }
+    void draw(ID3D11DeviceContext* context,ID3D11ShaderResourceView* left,ID3D11ShaderResourceView* right,bool left_srgb,bool right_srgb) {
+        const Alone alone(context);
         context->IASetInputLayout(nullptr); context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
         context->VSSetShader(vs.Get(),nullptr,0); context->PSSetShader(ps.Get(),nullptr,0);
         auto* smp=sampler.Get(); context->PSSetSamplers(0,1,&smp);
@@ -559,12 +683,7 @@ float4 pixel(V v):SV_Target { return float4(eye.Sample(smp,v.uv).rgb,1); }
             context->PSSetShaderResources(0,1,&eyes[i]); context->Draw(3,0);
         }
         ID3D11ShaderResourceView* empty{}; context->PSSetShaderResources(0,1,&empty);
-        context->OMSetRenderTargets(0,nullptr,nullptr); context->CopyResource(staging.Get(),target.Get());
-        D3D11_MAPPED_SUBRESOURCE map{}; check(context->Map(staging.Get(),0,D3D11_MAP_READ,0,&map));
-        output.resize(static_cast<size_t>(width)*height*4);
-        for (UINT y=0;y<height;++y) memcpy(output.data()+static_cast<size_t>(y)*width*4,
-            static_cast<const BYTE*>(map.pData)+static_cast<size_t>(y)*map.RowPitch,width*4);
-        context->Unmap(staging.Get(),0);
+        context->OMSetRenderTargets(0,nullptr,nullptr);
     }
 };
 // Showcase video: the left eye as a 16:9 camera on its optical axis, steadied, at the game's own frame rate.
@@ -620,17 +739,16 @@ struct Steady {
 // the other way round from the picture: "top" is the downward tangent (negative) and "bottom" the upward one, which
 // its own projection matrix puts on the first row (OpenXR's angleDown / angleUp, as UEVR logs them). Up to test 18
 // the crop read top as up, so a headset with more view below than above recorded a view tilted down.
-struct ShowcaseCrop {
+struct ShowcaseCrop : Drawn {
     struct Constants { float tangents[4]; float crop[4]; float rows[3][4]; };
-    ComPtr<ID3D11Texture2D> target,staging,print_target,print_staging;
+    ComPtr<ID3D11Texture2D> print_target,print_staging;
     ComPtr<ID3D11RenderTargetView> linear,srgb,print_linear,print_srgb;
     ComPtr<ID3D11VertexShader> vs; ComPtr<ID3D11PixelShader> ps,print_ps;
     ComPtr<ID3D11SamplerState> sampler; ComPtr<ID3D11Buffer> constants;
-    UINT width{},height{};
     static void targets(ID3D11Device* device,UINT w,UINT h,ComPtr<ID3D11Texture2D>& tex,ComPtr<ID3D11Texture2D>& stage,
                         ComPtr<ID3D11RenderTargetView>& lin,ComPtr<ID3D11RenderTargetView>& enc) {
         D3D11_TEXTURE2D_DESC d{}; d.Width=w; d.Height=h; d.MipLevels=d.ArraySize=1;
-        d.Format=DXGI_FORMAT_B8G8R8A8_TYPELESS; d.SampleDesc.Count=1; d.BindFlags=D3D11_BIND_RENDER_TARGET;
+        d.Format=DXGI_FORMAT_B8G8R8A8_TYPELESS; d.SampleDesc.Count=1; d.BindFlags=D3D11_BIND_RENDER_TARGET|D3D11_BIND_SHADER_RESOURCE;
         check(device->CreateTexture2D(&d,nullptr,&tex));
         D3D11_RENDER_TARGET_VIEW_DESC rv{}; rv.ViewDimension=D3D11_RTV_DIMENSION_TEXTURE2D;
         rv.Format=DXGI_FORMAT_B8G8R8A8_UNORM; check(device->CreateRenderTargetView(tex.Get(),&rv,&lin));
@@ -640,7 +758,7 @@ struct ShowcaseCrop {
     }
     void open(ID3D11Device* device,UINT w,UINT h) {
         width=w; height=h;
-        targets(device,w,h,target,staging,linear,srgb);
+        targets(device,w,h,target,staging,linear,srgb); shown=shown_view(device,target.Get());
         targets(device,32,32,print_target,print_staging,print_linear,print_srgb);
         constexpr char shader[]=R"(
 cbuffer C:register(b0) { float4 tangents; float4 crop; float4 row0; float4 row1; float4 row2; };
@@ -679,6 +797,7 @@ float4 whole(V v):SV_Target { return float4(eye.Sample(smp,v.uv).rgb,1); }
     }
     void draw(ID3D11DeviceContext* context,ID3D11ShaderResourceView* eye,bool encoded,ID3D11PixelShader* shader,
               ID3D11RenderTargetView* lin,ID3D11RenderTargetView* enc,UINT w,UINT h) {
+        const Alone alone(context);
         context->IASetInputLayout(nullptr); context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
         context->VSSetShader(vs.Get(),nullptr,0); context->PSSetShader(shader,nullptr,0);
         auto* smp=sampler.Get(); context->PSSetSamplers(0,1,&smp);
@@ -694,16 +813,17 @@ float4 whole(V v):SV_Target { return float4(eye.Sample(smp,v.uv).rgb,1); }
         read_back(context,print_target.Get(),print_staging.Get(),32,32,out);
     }
     // The whole eye, as the headset shows it, resized to the target (the one-eye video: no crop, no steadying).
-    void whole(ID3D11DeviceContext* context,ID3D11ShaderResourceView* eye,bool encoded,std::vector<BYTE>& out) {
+    void draw_whole(ID3D11DeviceContext* context,ID3D11ShaderResourceView* eye,bool encoded) {
         draw(context,eye,encoded,print_ps.Get(),linear.Get(),srgb.Get(),width,height);
-        read_back(context,target.Get(),staging.Get(),width,height,out);
     }
-    void read(ID3D11DeviceContext* context,ID3D11ShaderResourceView* eye,bool encoded,const Constants& c,std::vector<BYTE>& out) {
+    void whole(ID3D11DeviceContext* context,ID3D11ShaderResourceView* eye,bool encoded,std::vector<BYTE>& out) { draw_whole(context,eye,encoded); bytes(context,out); }
+    void draw_crop(ID3D11DeviceContext* context,ID3D11ShaderResourceView* eye,bool encoded,const Constants& c) {
+        const Alone alone(context);
         D3D11_MAPPED_SUBRESOURCE map{}; check(context->Map(constants.Get(),0,D3D11_MAP_WRITE_DISCARD,0,&map));
         memcpy(map.pData,&c,sizeof(c)); context->Unmap(constants.Get(),0);
         draw(context,eye,encoded,ps.Get(),linear.Get(),srgb.Get(),width,height);
-        read_back(context,target.Get(),staging.Get(),width,height,out);
     }
+    void read(ID3D11DeviceContext* context,ID3D11ShaderResourceView* eye,bool encoded,const Constants& c,std::vector<BYTE>& out) { draw_crop(context,eye,encoded,c); bytes(context,out); }
 };
 // The crop: the eye's whole width less room on each side for the steady view to turn, at most 90 degrees across
 // (trimmed from the wider side first), and 16:9. An eye sees further outwards than towards the nose, so the window
@@ -737,6 +857,10 @@ static bool steamvr_quitting(vr::IVRSystem* system) {
     }
     return false;
 }
+static bool nonblack(const std::vector<BYTE>& pixels) {
+    for (size_t i=0;i+2<pixels.size();i+=128) if (pixels[i]||pixels[i+1]||pixels[i+2]) return true;
+    return false;
+}
 static bool same_print(const std::vector<BYTE>& a,const std::vector<BYTE>& b) {
     if (a.size()!=b.size() || a.empty()) return false;
     for (size_t i=0;i<a.size();++i) if (std::abs(int(a[i])-int(b[i]))>2) return false;
@@ -745,6 +869,118 @@ static bool same_print(const std::vector<BYTE>& a,const std::vector<BYTE>& b) {
 // Side-by-side bitrate, about 0.18 bits per pixel: 18 Mbit/s at 1280 px per eye and 30 fps, 45 at 2048.
 static UINT sbs_bitrate(UINT width,UINT height,UINT fps) {
     return static_cast<UINT>(std::clamp(double(width)*height*fps*0.18,16e6,100e6));
+}
+static std::filesystem::path trial_file(DWORD process,const wchar_t* kind) {
+    return std::filesystem::temp_directory_path()/(L"wuwa-recorder-trial-"+std::to_wstring(process)+kind);
+}
+// WUWA_RECORDER_PICTURE=memory: the older path, for a comparison or a card that turns out to need it.
+static bool memory_asked() {
+    wchar_t choice[16]{}; return GetEnvironmentVariableW(L"WUWA_RECORDER_PICTURE",choice,16) && std::wstring_view(choice)==L"memory";
+}
+static ComPtr<ID3D11ShaderResourceView> numbered_eye(ID3D11Device* device,int number) {
+    constexpr int side=64; const auto eye=numbered_pixels(number,side);
+    D3D11_TEXTURE2D_DESC d{}; d.Width=d.Height=side; d.MipLevels=d.ArraySize=1; d.Format=DXGI_FORMAT_B8G8R8A8_UNORM; d.SampleDesc.Count=1; d.BindFlags=D3D11_BIND_SHADER_RESOURCE;
+    const D3D11_SUBRESOURCE_DATA data{eye.data(),side*4,0}; ComPtr<ID3D11Texture2D> texture; ComPtr<ID3D11ShaderResourceView> view;
+    check(device->CreateTexture2D(&d,&data,&texture)); check(device->CreateShaderResourceView(texture.Get(),nullptr,&view)); return view;
+}
+// The numbers in a video of such pictures (test_pictures.hpp; both eyes side by side, or one), with their times; -1 where
+// a colour is off or the eyes differ.
+struct Numbered { int number{}; LONGLONG time{}; };
+static std::vector<Numbered> read_numbers(const std::filesystem::path& file,UINT width=0,UINT height=0,int eyes=2) {
+    ComPtr<IMFSourceReader> reader; check(MFCreateSourceReaderFromURL(file.c_str(),nullptr,&reader));
+    ComPtr<IMFMediaType> want; check(MFCreateMediaType(&want)); check(want->SetGUID(MF_MT_MAJOR_TYPE,MFMediaType_Video)); check(want->SetGUID(MF_MT_SUBTYPE,MFVideoFormat_NV12));
+    const auto stream=DWORD(MF_SOURCE_READER_FIRST_VIDEO_STREAM); check(reader->SetCurrentMediaType(stream,nullptr,want.Get()));
+    std::vector<Numbered> found; DWORD flags{};
+    while (!(flags&MF_SOURCE_READERF_ENDOFSTREAM)) {
+        ComPtr<IMFSample> sample; LONGLONG time{}; check(reader->ReadSample(stream,0,nullptr,&flags,&time,&sample)); if (!sample) continue;
+        // The stored size can be larger than the picture (whole blocks of 16 lines).
+        ComPtr<IMFMediaType> have; check(reader->GetCurrentMediaType(stream,&have)); UINT stored_width{},stored_height{}; check(MFGetAttributeSize(have.Get(),MF_MT_FRAME_SIZE,&stored_width,&stored_height));
+        ComPtr<IMFMediaBuffer> buffer; check(sample->ConvertToContiguousBuffer(&buffer)); BYTE* first{}; DWORD length{}; check(buffer->Lock(&first,nullptr,&length));
+        const size_t pitch=length/(size_t(stored_height)*3/2); int numbers[2]{}; if (!width) { width=stored_width; height=stored_height; }
+        if (pitch<width || stored_height<height) { buffer->Unlock(); throw std::runtime_error("the trial video has another size"); }
+        for (int eye=0;eye<eyes;++eye) for (int part=0;part<4;++part) {
+            const UINT x=(eye*width/2+width/(4*eyes)+UINT(part%2)*width/(2*eyes))&~1u, y=(height/4+UINT(part/2)*height/2)&~1u;
+            const BYTE* colour=first+pitch*stored_height+pitch*(y/2)+x; const int seen[3]{first[pitch*y+x],colour[0],colour[1]}; int digit=-1;
+            for (int d=0;d<4;++d) {
+                const double r=test_colours[d][0]/255.0,g=test_colours[d][1]/255.0,b=test_colours[d][2]/255.0,bright=0.2126*r+0.7152*g+0.0722*b;
+                const double expected[3]{16+219*bright,128+224*(b-bright)/1.8556,128+224*(r-bright)/1.5748};
+                if (std::abs(seen[0]-expected[0])<=6 && std::abs(seen[1]-expected[1])<=6 && std::abs(seen[2]-expected[2])<=6) digit=d;
+            }
+            if (digit<0) numbers[eye]=-1000; numbers[eye]+=digit<<(2*part);
+        }
+        buffer->Unlock(); found.push_back({numbers[0]>=0&&(eyes==1||numbers[0]==numbers[1])?numbers[0]:-1,time});
+    }
+    return found;
+}
+// Numbered pictures through the whole way, as fast as the encoder takes them: draw, turn into the encoder's format,
+// encode, write a file, read it back. Each must be there in its places (some stay for two) and in its colours.
+// Empty: yes; else what is wrong.
+static std::string numbered_video_wrong(ID3D11Device* device,ID3D11DeviceContext* context,const std::filesystem::path& file,
+                                        UINT width,UINT height,UINT fps,UINT bitrate,int pictures,int seed) {
+    struct Gone { std::filesystem::path file; ~Gone() { std::error_code e; std::filesystem::remove(file,e); } } gone{file};
+    StereoResize drawn; drawn.open(device,width/2,height); std::vector<int> want;
+    {
+        Encoder video; video.patience_ms=3000; video.open(file,width,height,fps,bitrate,true,0,device);
+        for (int i=0;i<pictures;++i) {
+            const int number=(i*77+seed)%256; const auto view=numbered_eye(device,number); drawn.draw(context,view.Get(),view.Get(),false,false);
+            Picture picture; if (!drawn.take(context,video,picture,3000)) return "the encoder kept every picture";
+            video.add(picture,video.time_of(LONGLONG(want.size())),0); want.insert(want.end(),i%5==2?2:1,number);
+        }
+        video.finish_pictures(video.time_of(LONGLONG(want.size()))); video.close();
+        if (video.skipped) return "the encoder left out "+std::to_string(video.skipped)+" pictures";
+    }
+    const auto found=read_numbers(file,width,height); std::string wrong; int bad=0;
+    if (found.size()!=want.size()) return "the video holds "+std::to_string(found.size())+" of "+std::to_string(want.size())+" pictures";
+    for (size_t i=0;i<want.size();++i) if (found[i].number!=want[i] && ++bad<=6) {
+        const auto shown=std::find(want.begin(),want.end(),found[i].number);
+        wrong+=" "+std::to_string(i)+(found[i].number<0?" other colours":shown==want.end()?" a foreign one":" number "+std::to_string(shown-want.begin()));
+    }
+    return bad?"the video shows "+std::to_string(bad)+" wrong pictures:"+wrong:"";
+}
+// Can this card take the pictures without main memory? More of them than there are textures, so that an encoder that
+// never finishes one is found out. Empty: yes; else why not.
+static std::string card_refuses(ID3D11Device* device,ID3D11DeviceContext* context,UINT width,UINT height,UINT fps,UINT bitrate) {
+    if (memory_asked()) return "switched off with WUWA_RECORDER_PICTURE";
+    try { return numbered_video_wrong(device,context,trial_file(GetCurrentProcessId(),L".mp4"),width,height,fps,bitrate,int(CardPicture::most_pictures)+4,30); }
+    catch (const std::exception& e) { return e.what(); }
+}
+// The same question asked in a process of its own, so that a driver that crashes or hangs on it costs a moment and not
+// the recording. The answer comes back in a small file; no answer in time means no.
+static std::string card_trial(const LUID& card,UINT width,UINT height,UINT fps,UINT bitrate,DWORD patience_ms=8000) {
+    if (memory_asked()) return "switched off with WUWA_RECORDER_PICTURE";
+    try {
+        wchar_t self[32768]{}; if (!GetModuleFileNameW(nullptr,self,32768)) return "the recorder does not know its own place";
+        std::wstring line=L"\""+std::wstring(self)+L"\" --card-trial "+std::to_wstring(card.HighPart)+L" "+std::to_wstring(card.LowPart);
+        for (const UINT value:{width,height,fps,bitrate}) line+=L" "+std::to_wstring(value);
+        const HANDLE job=CreateJobObjectW(nullptr,nullptr);  // the helper never outlives this process
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION limit{}; limit.BasicLimitInformation.LimitFlags=JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        SetInformationJobObject(job,JobObjectExtendedLimitInformation,&limit,sizeof(limit));
+        STARTUPINFOW start{sizeof(start)}; PROCESS_INFORMATION made{};
+        if (!CreateProcessW(self,line.data(),nullptr,nullptr,FALSE,CREATE_NO_WINDOW|CREATE_SUSPENDED,nullptr,nullptr,&start,&made)) { CloseHandle(job); return "the trial did not start"; }
+        AssignProcessToJobObject(job,made.hProcess); ResumeThread(made.hThread);
+        const bool ended=WaitForSingleObject(made.hProcess,patience_ms)==WAIT_OBJECT_0; DWORD code=1;
+        if (ended) GetExitCodeProcess(made.hProcess,&code); else { TerminateProcess(made.hProcess,1); WaitForSingleObject(made.hProcess,1000); }
+        CloseHandle(made.hThread); CloseHandle(made.hProcess); CloseHandle(job);
+        std::string why; { std::ifstream answer(trial_file(made.dwProcessId,L".txt")); std::getline(answer,why); }
+        std::error_code ignored; for (const auto* kind:{L".txt",L".mp4"}) std::filesystem::remove(trial_file(made.dwProcessId,kind),ignored);
+        if (!ended) return "the trial took longer than "+std::to_string(patience_ms/1000)+" s";
+        return code==0?"":why.empty()?"the trial ended with code "+std::to_string(code):why;
+    } catch (const std::exception& e) { return e.what(); }
+}
+// A long recording continues in <name>-part2, -part3 and so on, each its own process. If the part before it had pictures
+// of this size and ended well, this one takes them the same way, without another trial run in the gap between them.
+// why: as from card_trial, empty for the graphics card.
+static bool earlier_part_knows(const std::filesystem::path& out,UINT width,UINT height,std::string& why) {
+    try {
+        const auto name=out.filename().wstring(); const auto at=name.rfind(L"-part");
+        if (at==std::wstring::npos || at+5>=name.size() || name.find_first_not_of(L"0123456789",at+5)!=std::wstring::npos) return false;
+        const int part=std::stoi(name.substr(at+5)); if (part<2) return false;
+        const auto before=out.parent_path()/(name.substr(0,at)+(part==2?L"":L"-part"+std::to_wstring(part-1)))/L"recording.json";
+        std::ifstream file(before); const Json report=Json::parse(file);
+        if (report.value("width",0u)!=width || report.value("height",0u)!=height || report.value("status","")!="recorded" || report.value("end_reason","")!="time_limit") return false;
+        const auto& picture=report.at("picture"); const bool on_card=picture.value("path","")=="graphics card"; why=on_card?"":picture.value("reason","");
+        return on_card || !why.empty();
+    } catch (...) { return false; }
 }
 // The sound part of recording.json. audio_*: the track and what the PC plays; microphone: the voice, when one was asked.
 static Json report_sound(bool asked_pc,bool asked_mic,bool opened,Sound& sound) {
@@ -876,7 +1112,7 @@ int wmain(int argc,wchar_t** argv) {
             // Synthetic eye: four quadrants. A centred view keeps each quadrant in place, a turned view turns the
             // picture, an unchanged eye keeps its fingerprint, and a quick head turn stays inside the margin.
             ComPtr<ID3D11Device> test_device; ComPtr<ID3D11DeviceContext> test_context;
-            check(D3D11CreateDevice(nullptr,D3D_DRIVER_TYPE_HARDWARE,nullptr,0,nullptr,0,D3D11_SDK_VERSION,&test_device,nullptr,&test_context));
+            check(CardPicture::make_device(nullptr,&test_device,&test_context));
             std::vector<BYTE> eye_pixels(640*640*4);
             for (int y=0;y<640;++y) for (int x=0;x<640;++x) {
                 const auto i=(y*640+x)*4; eye_pixels[i]=x>=320?255:0; eye_pixels[i+1]=y>=320?255:0; eye_pixels[i+2]=64; eye_pixels[i+3]=255;
@@ -955,25 +1191,153 @@ int wmain(int argc,wchar_t** argv) {
                 // The largest showcase video, with frames at uneven game times (25 and 41 ms apart).
                 check(CoInitializeEx(nullptr,COINIT_MULTITHREADED)); com=true; check(MFStartup(MF_VERSION)); media=true;
                 ShowcaseCrop big; big.open(test_device.Get(),2560,1440); qrows(Quat{},c.rows);
-                std::vector<BYTE> picture; big.read(test_context.Get(),view.Get(),false,c,picture);
-                encoder.open(argv[2],2560,1440,60,40000000,true);
+                const auto why=card_refuses(test_device.Get(),test_context.Get(),2560,1440,60,40000000);
+                encoder.open(argv[2],2560,1440,60,40000000,true,0,why.empty()?test_device.Get():nullptr);
+                std::cout<<"Showcase pictures "<<(why.empty()?"stay on the graphics card":"go through main memory: "+why)<<"\n";
                 LONGLONG at_time=0;
-                for (int i=0;i<60;++i) { const LONGLONG step=(i%2?410000:250000); encoder.add(picture,at_time,step); at_time+=step; }
-                encoder.close(); MFShutdown(); media=false; CoUninitialize(); com=false;
+                for (int i=0;i<60;++i) {
+                    const LONGLONG step=(i%2?410000:250000); Picture picture; big.draw_crop(test_context.Get(),view.Get(),false,c);
+                    if (!big.take(test_context.Get(),encoder,picture)) throw std::runtime_error("The encoder kept every picture");
+                    encoder.add(picture,at_time,step); at_time+=step;
+                }
+                encoder.finish_pictures(0); encoder.close(); encoder.release(); MFShutdown(); media=false; CoUninitialize(); com=false;
                 std::cout<<"Showcase encoder: 60 frames, 2560x1440, 40 Mbps, uneven frame times ("<<at_time/10000<<" ms).\n";
             }
             std::cout<<"Synthetic showcase view: asymmetric eye, centred, turned, fingerprint, steady and one-eye checks passed; no game/VR access.\n"; return 0;
         }
-        if (argc==3 && std::wstring_view(argv[1])==L"--self-test-large") {
+        if (argc==8 && std::wstring_view(argv[1])==L"--card-trial") {  // card_trial's helper: see there
+            std::string why="the card is gone"; const long high=std::stol(argv[2]); const unsigned long low=std::stoul(argv[3]);
+            wchar_t act[16]{}; GetEnvironmentVariableW(L"WUWA_RECORDER_TRIAL",act,16);  // for the self-test: a driver that misbehaves
+            if (std::wstring_view(act)==L"crash") TerminateProcess(GetCurrentProcess(),0xC0000005); if (std::wstring_view(act)==L"hang") Sleep(60000);
+            check(CoInitializeEx(nullptr,COINIT_MULTITHREADED)); com=true; check(MFStartup(MF_VERSION)); media=true;
+            ComPtr<IDXGIFactory> factory; ComPtr<IDXGIAdapter> adapter; check(CreateDXGIFactory(IID_PPV_ARGS(&factory)));
+            for (UINT i=0;factory->EnumAdapters(i,&adapter)==S_OK;++i) {
+                DXGI_ADAPTER_DESC d{}; check(adapter->GetDesc(&d)); if (d.AdapterLuid.HighPart!=high || d.AdapterLuid.LowPart!=low) continue;
+                ComPtr<ID3D11Device> trial_device; ComPtr<ID3D11DeviceContext> trial_context;
+                why=FAILED(CardPicture::make_device(adapter.Get(),&trial_device,&trial_context))?"no video device":card_refuses(trial_device.Get(),trial_context.Get(),std::stoul(argv[4]),std::stoul(argv[5]),std::stoul(argv[6]),std::stoul(argv[7])); break;
+            }
+            std::ofstream(trial_file(GetCurrentProcessId(),L".txt"))<<why<<'\n'; std::cout.flush();
+            TerminateProcess(GetCurrentProcess(),why.empty()?0:1);  // the answer stands; nothing of the driver's is asked to tidy up
+        }
+        if (argc==4 && std::wstring_view(argv[1])==L"--read-numbers") {  // for dev/test-recorder-loop.py: a video, 1 or 2 eyes
+            check(CoInitializeEx(nullptr,COINIT_MULTITHREADED)); com=true; check(MFStartup(MF_VERSION)); media=true; Json list=Json::array();
+            for (const auto& n:read_numbers(argv[2],0,0,std::stoi(argv[3]))) list.push_back({n.number,double(n.time)/10000});
+            std::cout<<list.dump()<<std::endl; MFShutdown(); media=false; CoUninitialize(); com=false; return 0;
+        }
+        if (argc==2 && std::wstring_view(argv[1])==L"--self-test-card") {
+            // Can this PC keep the pictures on the graphics card? The same trial every recording starts with, at the
+            // largest and smallest sizes, timed. Fails when it cannot, with the reason a recording would report.
+            ComPtr<ID3D11Device> test_device; ComPtr<ID3D11DeviceContext> test_context;
+            check(CardPicture::make_device(nullptr,&test_device,&test_context));
+            check(CoInitializeEx(nullptr,COINIT_MULTITHREADED)); com=true; check(MFStartup(MF_VERSION)); media=true; bool all=true;
+            for (const auto& [w,h]:{std::pair{4096u,2048u},{3840u,2160u},{2560u,1440u},{1920u,1080u},{1440u,720u},{720u,720u}}) {
+                const auto begin=std::chrono::steady_clock::now(); const auto why=card_refuses(test_device.Get(),test_context.Get(),w,h,30,sbs_bitrate(w,h,30));
+                std::cout<<w<<"x"<<h<<": "<<(why.empty()?"stays on the card":why)<<" ("<<std::lround(std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-begin).count())<<" ms)\n";
+                all&=why.empty();
+            }
+            // The trial as a recording runs it, in its own process; and drivers that crash or hang on it.
+            ComPtr<IDXGIDevice> dxgi; ComPtr<IDXGIAdapter> adapter; DXGI_ADAPTER_DESC d{}; check(test_device.As(&dxgi)); check(dxgi->GetAdapter(&adapter)); check(adapter->GetDesc(&d));
+            for (const auto* act:{L"",L"crash",L"hang"}) {
+                SetEnvironmentVariableW(L"WUWA_RECORDER_TRIAL",*act?act:nullptr); const auto begin=std::chrono::steady_clock::now(); const auto why=card_trial(d.AdapterLuid,4096,2048,30,45000000,*act==L'h'?1500:8000);
+                std::cout<<"Trial in its own process"<<(*act==L'c'?", crashing":*act==L'h'?", hanging":"")<<": "<<(why.empty()?"stays on the card":why)<<" ("<<std::lround(std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-begin).count())<<" ms)\n";
+                if (why.empty()!=(*act==0)) throw std::runtime_error("The trial in its own process gave the wrong answer");
+            }
+            SetEnvironmentVariableW(L"WUWA_RECORDER_TRIAL",nullptr);
+            {
+                // An encoder that gives nothing back: the pool runs out, says so in time, and works again afterwards.
+                CardPicture full; full.open(test_device.Get(),640,480); StereoResize resize; resize.open(test_device.Get(),320,480); const auto view=numbered_eye(test_device.Get(),1);
+                resize.draw(test_context.Get(),view.Get(),view.Get(),false,false); std::vector<CardPicture::Held> kept;
+                while (kept.size()<100) { auto sample=full.make(resize.shown.Get(),50); if (!sample) break; kept.push_back(sample); }
+                if (kept.size()!=CardPicture::most_pictures || full.waited!=1 || full.again(kept[0],50)) throw std::runtime_error("A full pool was not noticed");
+                kept.pop_back(); if (!full.again(kept[0],50)) throw std::runtime_error("The pool stayed empty after a picture came back");
+            }
+            {
+                // An encoder that drops pictures never counts them; its time still says that it is past them.
+                CardPicture dropping; dropping.open(test_device.Get(),640,480); StereoResize resize; resize.open(test_device.Get(),320,480); LONGLONG now=0; dropping.finished=[&] { return CardPicture::Finished{0,now-4}; };
+                const auto view=numbered_eye(test_device.Get(),1); resize.draw(test_context.Get(),view.Get(),view.Get(),false,false);
+                for (;now<40;++now) { auto picture=dropping.make(resize.shown.Get(),50); if (!picture) throw std::runtime_error("Dropped pictures used up the pool"); dropping.given(picture,now); }
+            }
+            // A following part trusts the one before it, and nothing else.
+            const auto folder=std::filesystem::temp_directory_path()/(L"wuwa-recorder-parts-"+std::to_wstring(GetCurrentProcessId())); std::filesystem::create_directories(folder/L"a"); std::filesystem::create_directories(folder/L"a-part2");
+            std::string why; const auto earlier_part_on_card=[&](const std::filesystem::path& part,UINT w,UINT h) { return earlier_part_knows(part,w,h,why) && why.empty(); };
+            const auto report=[&](const wchar_t* part,const char* path,const char* reason) { std::ofstream(folder/part/L"recording.json")<<Json{{"status","recorded"},{"end_reason",reason},{"width",4096},{"height",2048},{"picture",{{"path",path},{"reason",std::string_view(path)=="main memory"?"slow driver":""}}}}.dump(); };
+            report(L"a","graphics card","time_limit"); report(L"a-part2","main memory","time_limit");
+            const bool parts=earlier_part_on_card(folder/L"a-part2",4096,2048) && !earlier_part_on_card(folder/L"a-part3",4096,2048) && !earlier_part_on_card(folder/L"a-part2",2560,1280)
+                && !earlier_part_on_card(folder/L"a",4096,2048) && !earlier_part_on_card(folder/L"b-part2",4096,2048) && !earlier_part_on_card(folder/L"a-partx",4096,2048);
+            const bool memory_too=earlier_part_knows(folder/L"a-part3",4096,2048,why) && why=="slow driver";
+            report(L"a","graphics card","recorder_stalled"); const bool careful=memory_too && !earlier_part_on_card(folder/L"a-part2",4096,2048);
+            std::error_code ignored; std::filesystem::remove_all(folder,ignored);
+            if (!parts || !careful) throw std::runtime_error("A following part trusted the wrong recording");
+            MFShutdown(); media=false; CoUninitialize(); com=false; return all?0:1;
+        }
+        if ((argc==3 || argc==4) && std::wstring_view(argv[1])==L"--self-test-order") {
+            // Many short videos, pictures as fast as the encoder takes them: every picture must be the right one. Before
+            // CardPicture kept its textures until they were finished, about one video in fifteen had wrong ones.
+            const std::filesystem::path folder=argv[2]; const int rounds=argc==4?std::stoi(argv[3]):16; if (std::filesystem::exists(folder)) throw std::runtime_error("Self-test output exists"); std::filesystem::create_directories(folder);
+            ComPtr<ID3D11Device> test_device; ComPtr<ID3D11DeviceContext> test_context; check(CardPicture::make_device(nullptr,&test_device,&test_context));
+            check(CoInitializeEx(nullptr,COINIT_MULTITHREADED)); com=true; check(MFStartup(MF_VERSION)); media=true; int wrong=0;
+            for (int round=0;round<rounds;++round) {
+                const auto [w,h]=round%4==3?std::pair{4096u,2048u}:round%4==1?std::pair{1920u,1080u}:std::pair{1280u,720u};
+                const auto why=numbered_video_wrong(test_device.Get(),test_context.Get(),folder/(std::to_string(round)+".mp4"),w,h,30,sbs_bitrate(w,h,30),w>4000?40:90,round*13);
+                if (!why.empty()) { ++wrong; std::cout<<w<<"x"<<h<<" round "<<round<<": "<<why<<"\n"; }
+            }
+            std::cout<<rounds<<" videos made as fast as possible, "<<wrong<<" with a wrong picture\n";
+            MFShutdown(); media=false; CoUninitialize(); com=false; return wrong?1:0;
+        }
+        if (argc==3 && std::wstring_view(argv[1])==L"--self-test-times") {
+            // The card path fills the video's even places itself; the older path left that to Media Foundation. The same
+            // numbered pictures at the same uneven times through both must give the same video: a side-by-side loop's
+            // small delays, a game at its own pace. With more pictures than places the two may choose neighbours.
+            // Two things the card path does better: a pause shows the picture before it (the older path shows the one
+            // after it), and a late start keeps its time (the older path begins at the first picture).
+            const std::filesystem::path folder=argv[2]; if (std::filesystem::exists(folder)) throw std::runtime_error("Self-test output exists"); std::filesystem::create_directories(folder);
+            ComPtr<ID3D11Device> test_device; ComPtr<ID3D11DeviceContext> test_context; check(CardPicture::make_device(nullptr,&test_device,&test_context));
+            check(CoInitializeEx(nullptr,COINIT_MULTITHREADED)); com=true; check(MFStartup(MF_VERSION)); media=true;
+            struct Case { const char* name; UINT fps; std::vector<double> ms; }; std::vector<Case> cases{{"loop",30,{}},{"game",60,{}},{"pause",30,{}},{"fast",30,{}},{"late",30,{}}};
+            for (int i=0;i<40;++i) {
+                cases[0].ms.push_back(i*1000.0/30+(i*7%11)*0.9); cases[1].ms.push_back(i*33+(i%2?-8:0)+(i%7)*1.3);
+                cases[2].ms.push_back(i*1000.0/30+2+(i>=20?1500:0)); cases[3].ms.push_back(i*21.0+1); cases[4].ms.push_back(120+i*1000.0/30);
+            }
+            StereoResize resize; resize.open(test_device.Get(),640,720); bool same=true; encoder.patience_ms=3000;
+            for (const auto& c:cases) {
+                std::vector<Numbered> seen[2];
+                for (int way=0;way<2;++way) {
+                    const auto file=folder/(std::string(c.name)+(way?"-card.mp4":"-memory.mp4")); encoder.open(file,1280,720,c.fps,8000000,true,0,way?test_device.Get():nullptr);
+                    const auto ticks=[](double ms) { return LONGLONG(ms*10000); };
+                    for (size_t i=0;i<c.ms.size();++i) {
+                        const auto view=numbered_eye(test_device.Get(),int(i)); resize.draw(test_context.Get(),view.Get(),view.Get(),false,false); Picture picture;
+                        if (!resize.take(test_context.Get(),encoder,picture,1000)) throw std::runtime_error("The encoder kept every picture");
+                        const LONGLONG at=ticks(c.ms[i]), next=i+1<c.ms.size()?ticks(c.ms[i+1]):at+10000000/c.fps; encoder.add(picture,at,c.fps==60?next-at:10000000/c.fps);
+                    }
+                    encoder.finish_pictures(ticks(c.ms.back())+10000000/c.fps); encoder.close(); encoder.release(); seen[way]=read_numbers(file,1280,720);
+                }
+                const std::string name=c.name; std::cout<<name<<" at "<<c.fps<<": "; const size_t late=name=="late"?size_t(std::lround(c.ms[0]*c.fps/1000)):0;
+                bool equal=seen[0].size()+late==seen[1].size(); std::cout<<seen[0].size()<<" and "<<seen[1].size()<<" pictures;";
+                for (size_t i=0;equal && i<seen[1].size();++i) {
+                    int want=seen[0][i<late?0:i-late].number; if (name=="pause" && i>=20 && i<65) want=19;
+                    // A picture within a tenth of a place of the edge between two may go to either.
+                    const double at=c.ms[std::clamp(std::max(want,seen[1][i].number),0,39)]*c.fps/1000; const bool edge=std::abs(at-std::floor(at)-0.5)<0.1;
+                    if (std::abs(want-seen[1][i].number)>(name=="fast" || edge?1:0) || seen[1][i].number<0 || std::abs(seen[1][i].time-LONGLONG(i)*10000000/c.fps)>=20000) {
+                        equal=false; std::cout<<" place "<<i<<" at "<<seen[1][i].time/10000<<" ms shows "<<seen[1][i].number<<" instead of "<<want<<';';
+                    }
+                }
+                std::cout<<(equal?" as expected\n":" WRONG\n"); same&=equal;
+            }
+            MFShutdown(); media=false; CoUninitialize(); com=false; return same?0:1;
+        }
+        if ((argc==3 || argc==4) && std::wstring_view(argv[1])==L"--self-test-large") {
             // The largest side-by-side video, 2048 px per eye (4096x2048, the H.264 width limit), with a sound
             // track: 3 s through the GPU resize and encoder with a 440 Hz tone written in 10 ms packets, timing
             // each frame. With an output device, a second short file runs the real loopback thread for 1.2 s.
+            // With a number of seconds: that long at a recording's own pace, from eyes as large as SteamVR's mirror, to
+            // see what it costs a game running beside it. WUWA_RECORDER_PICTURE=memory takes the older path.
+            const UINT paced=argc==4?std::clamp(std::stoul(argv[3]),1ul,60ul):0;
             const std::filesystem::path video=argv[1+1];
             auto beside=video; beside.replace_filename(video.stem().wstring()+L"-loopback.mp4");
             if (std::filesystem::exists(video) || std::filesystem::exists(beside)) throw std::runtime_error("Self-test output exists");
             ComPtr<ID3D11Device> test_device; ComPtr<ID3D11DeviceContext> test_context;
-            check(D3D11CreateDevice(nullptr,D3D_DRIVER_TYPE_HARDWARE,nullptr,0,nullptr,0,D3D11_SDK_VERSION,&test_device,nullptr,&test_context));
-            constexpr UINT side=2048;
+            check(CardPicture::make_device(nullptr,&test_device,&test_context));
+            constexpr UINT size=2048; const UINT side=paced?3680:2048;
             std::vector<BYTE> eye_pixels(size_t(side)*side*4);
             for (UINT y=0;y<side;++y) for (UINT x=0;x<side;++x) {
                 const auto i=(size_t(y)*side+x)*4; eye_pixels[i]=BYTE(x*255/side); eye_pixels[i+1]=BYTE(y*255/side); eye_pixels[i+2]=(x/64+y/64)%2?200:40; eye_pixels[i+3]=255;
@@ -981,19 +1345,23 @@ int wmain(int argc,wchar_t** argv) {
             D3D11_TEXTURE2D_DESC d{}; d.Width=d.Height=side; d.MipLevels=d.ArraySize=1; d.Format=DXGI_FORMAT_B8G8R8A8_UNORM;
             d.SampleDesc.Count=1; d.BindFlags=D3D11_BIND_SHADER_RESOURCE;
             D3D11_SUBRESOURCE_DATA data{eye_pixels.data(),side*4,0};
-            ComPtr<ID3D11Texture2D> tex; ComPtr<ID3D11ShaderResourceView> view;
+            ComPtr<ID3D11Texture2D> tex,tex2; ComPtr<ID3D11ShaderResourceView> view,view2;
             check(test_device->CreateTexture2D(&d,&data,&tex)); check(test_device->CreateShaderResourceView(tex.Get(),nullptr,&view));
+            if (paced) { std::rotate(eye_pixels.begin(),eye_pixels.begin()+ptrdiff_t(side)*4*96,eye_pixels.end());  // a second picture, so that the encoder has work
+                check(test_device->CreateTexture2D(&d,&data,&tex2)); check(test_device->CreateShaderResourceView(tex2.Get(),nullptr,&view2)); } else view2=view;
             check(CoInitializeEx(nullptr,COINIT_MULTITHREADED)); com=true; check(MFStartup(MF_VERSION)); media=true;
-            const bool device_sound=sound.open(true);
+            const bool device_sound=!paced && sound.open(true);
             const UINT rate=device_sound?sound.mixer.rate:48000u, fps=30;
-            StereoResize resize; resize.open(test_device.Get(),side,side);
-            encoder.open(video,side*2,side,fps,sbs_bitrate(side*2,side,fps),true,rate);
-            std::vector<BYTE> pixels; std::vector<int16_t> tone(size_t(rate/100)*2);
+            StereoResize resize; resize.open(test_device.Get(),size,size);
+            const auto why=card_refuses(test_device.Get(),test_context.Get(),size*2,size,fps,sbs_bitrate(size*2,size,fps));
+            encoder.open(video,size*2,size,fps,sbs_bitrate(size*2,size,fps),true,rate,why.empty()?test_device.Get():nullptr);
+            Picture picture; UINT left_out=0; const UINT frames=paced?paced*fps:fps*3; const auto start=std::chrono::steady_clock::now(); std::vector<int16_t> tone(size_t(rate/100)*2);
             double worst=0,total=0; uint64_t tone_frames=0;
-            for (UINT frame=0;frame<fps*3;++frame) {
-                const auto begin=std::chrono::steady_clock::now();
-                resize.read(test_context.Get(),view.Get(),view.Get(),false,false,pixels);
-                encoder.add(pixels,LONGLONG(frame)*10000000/fps,10000000/fps);
+            for (UINT frame=0;frame<frames;++frame) {
+                if (paced) std::this_thread::sleep_until(start+std::chrono::milliseconds(frame*1000/fps));
+                const auto begin=std::chrono::steady_clock::now(); auto* shown=frame%2?view2.Get():view.Get();
+                resize.draw(test_context.Get(),shown,shown,false,false);
+                if (resize.take(test_context.Get(),encoder,picture)) encoder.add(picture,LONGLONG(frame)*10000000/fps,10000000/fps); else ++left_out;
                 const double ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-begin).count();
                 worst=std::max(worst,ms); total+=ms;
                 while (tone_frames*fps<uint64_t(frame+1)*rate) {
@@ -1003,9 +1371,10 @@ int wmain(int argc,wchar_t** argv) {
                 }
             }
             encoder.close();
-            if (pixels.size()!=size_t(side)*2*side*4) throw std::runtime_error("Large side-by-side picture has the wrong size");
-            std::cout<<"Large side by side: "<<fps*3<<" frames, "<<side*2<<"x"<<side<<" at "<<sbs_bitrate(side*2,side,fps)/1000000
-                <<" Mbit/s, "<<tone_frames<<" sound frames at "<<rate<<" Hz; resize+encode "<<total/(fps*3)<<" ms per frame (worst "<<worst<<" ms).\n";
+            if (left_out) throw std::runtime_error("The encoder left out "+std::to_string(left_out)+" pictures");
+            std::cout<<"Large side by side: "<<frames<<" frames, "<<size*2<<"x"<<size<<" at "<<sbs_bitrate(size*2,size,fps)/1000000
+                <<" Mbit/s, "<<tone_frames<<" sound frames at "<<rate<<" Hz; resize+encode "<<total/frames<<" ms per frame (worst "<<worst<<" ms); pictures "
+                <<(why.empty()?"stayed on the graphics card":"went through main memory: "+why)<<(encoder.card?", waited "+std::to_string(encoder.card->waited):"")<<".\n";
             if (device_sound) {
                 Encoder probe; probe.open(beside,320,240,fps,2000000,true,sound.mixer.rate);
                 std::vector<BYTE> black(320*240*4,0);
@@ -1026,21 +1395,29 @@ int wmain(int argc,wchar_t** argv) {
         if (argc==3 && (std::wstring_view(argv[1])==L"--self-test-writer" || std::wstring_view(argv[1])==L"--self-test-stall-child")) {
             // Children of --self-test-kill / --self-test-stall: 640x480 at 30 fps with a 440 Hz tone, in real time.
             // The writer runs until it is killed; the stall child writes 1.5 s, then blocks like a stuck capture call.
+            // Pictures stay on the card, or go through main memory with WUWA_RECORDER_PICTURE=memory. With
+            // WUWA_RECORDER_TRIAL=locked the stuck call also keeps the graphics device to itself.
             const bool stall=std::wstring_view(argv[1])==L"--self-test-stall-child";
             out=argv[2];
             const auto video=stall?out/L"clean-sbs.mp4":out;
             if (stall) std::filesystem::create_directories(out);
             check(CoInitializeEx(nullptr,COINIT_MULTITHREADED)); com=true; check(MFStartup(MF_VERSION)); media=true;
             constexpr UINT fps=30, rate=48000;
-            encoder.open(video,640,480,fps,4000000,true,rate);
+            wchar_t act[16]{}; GetEnvironmentVariableW(L"WUWA_RECORDER_TRIAL",act,16); const bool on_card=!memory_asked(); ComPtr<ID3D11Device> test_device; ComPtr<ID3D11DeviceContext> test_context; StereoResize resize;
+            check(CardPicture::make_device(nullptr,&test_device,&test_context)); resize.open(test_device.Get(),320,480);
+            encoder.open(video,640,480,fps,4000000,true,rate,on_card?test_device.Get():nullptr);
             Watchdog watchdog; watchdog.stall_ms=3000;
             if (stall) watchdog.start([&] { end_stalled(out,Json{{"frames",watchdog.frames.load()},{"width",640},{"height",480}},encoder); });
             std::vector<BYTE> pixels(640*480*4); std::vector<int16_t> tone(rate/100*2); uint64_t tone_frames=0;
             const auto start=std::chrono::steady_clock::now();
             for (UINT frame=0;;++frame) {
-                if (stall && frame==fps*3/2) Sleep(INFINITE);
+                if (stall && frame==fps*3/2) { encoder.fill(encoder.time_of(frame)); if (std::wstring_view(act)==L"locked") { const Alone alone(test_context.Get()); Sleep(INFINITE); } Sleep(INFINITE); }
+                if (on_card) {
+                    const auto view=numbered_eye(test_device.Get(),int(frame%256)); resize.draw(test_context.Get(),view.Get(),view.Get(),false,false); Picture picture;
+                    if (resize.take(test_context.Get(),encoder,picture)) encoder.add(picture,encoder.time_of(frame),0);
+                } else {
                 for (size_t i=0;i<pixels.size();i+=4) { pixels[i]=BYTE(frame*7); pixels[i+1]=BYTE(i/2560); pixels[i+2]=BYTE(i%2560/10); pixels[i+3]=255; }
-                encoder.add(pixels,LONGLONG(frame)*10000000/fps,10000000/fps);
+                encoder.add(pixels,LONGLONG(frame)*10000000/fps,10000000/fps); }
                 while (tone_frames*fps<uint64_t(frame+1)*rate) {
                     for (size_t i=0;i<tone.size()/2;++i) tone[i*2]=tone[i*2+1]=int16_t(8000*std::sin(2*std::acos(-1.0)*440*double(tone_frames+i)/rate));
                     encoder.add_sound(tone.data(),tone.size()/2,LONGLONG(tone_frames*10000000/rate),LONGLONG(tone.size()/2*10000000/rate));
@@ -1126,7 +1503,7 @@ int wmain(int argc,wchar_t** argv) {
                     throw std::runtime_error("GPU downsize changed eye color or orientation");
             pixels=std::move(resized);
             for(UINT frame=0;frame<test_fps*2;++frame) encoder.add(pixels,frame*10000000ll/test_fps,10000000/test_fps);
-            encoder.close(); MFShutdown(); media=false; CoUninitialize(); com=false;
+            encoder.finish_pictures(0); encoder.close(); encoder.release(); MFShutdown(); media=false; CoUninitialize(); com=false;
             std::cout<<"Synthetic GPU SBS resize + RGB/orientation encoder test: "<<test_fps*2<<" frames, 640x480, "<<test_fps<<"fps; no game/VR access.\n"; return 0;
         }
         // Options first: --showcase (the left eye as a steadied 16:9 camera, showcase.mp4, instead of both eyes
@@ -1170,15 +1547,16 @@ int wmain(int argc,wchar_t** argv) {
         }
         if (pitched && !showcase) throw std::runtime_error("--pitch needs --showcase");
         if (showcase && one_eye>=0) throw std::runtime_error("Choose --showcase or --eye, not both");
-        if (argc!=7 && argc!=8) throw std::runtime_error("Expected [--showcase [--pitch=DEGREES] | --eye=left|right] [--sound] [--microphone=default|ID [--mic-volume=PERCENT]] [--sound-files] [--min-game-fps=FPS [--slow-seconds=SECONDS]] openvr_api.dll, game PID, new output folder, seconds (1..300), FPS (10..60), eye width (640..2048), optional stop file");
+        if (argc!=7 && argc!=8) throw std::runtime_error("Expected [--showcase [--pitch=DEGREES] | --eye=left|right] [--sound] [--microphone=default|ID [--mic-volume=PERCENT]] [--sound-files] [--min-game-fps=FPS [--slow-seconds=SECONDS]] openvr_api.dll, game PID, new output folder, seconds (1..3600), FPS (10..60), eye width (640..2048), optional stop file");
         const UINT pid=std::stoul(argv[2]), seconds=std::stoul(argv[4]), fps=std::stoul(argv[5]), ew=std::stoul(argv[6]); out=argv[3];
-        if (!pid||seconds<1||seconds>300||fps<10||fps>60||ew<640||ew>2048||ew%2) throw std::runtime_error("Invalid recording bounds");
+        if (!pid||seconds<1||seconds>3600||fps<10||fps>60||ew<640||ew>2048||ew%2) throw std::runtime_error("Invalid recording bounds");
         // Ends the recording cleanly when the game exits (a crash included) instead of waiting out the time.
         const HANDLE game=OpenProcess(SYNCHRONIZE,FALSE,pid);
         if (std::filesystem::exists(out)) throw std::runtime_error("Output exists; refusing to overwrite");
-        if (!steamvr_running()) throw std::runtime_error("SteamVR is not running; recorder will not launch it");
         library=LoadLibraryExW(argv[1],nullptr,LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
         if (!library) throw std::runtime_error("Cannot load OpenVR library");
+        // Asked before VR_Init, which could start it. The test's stand-in (fake-openvr.cpp) has nothing to start.
+        if (!GetProcAddress(library,"WuWaFakeOpenVR") && !steamvr_running()) throw std::runtime_error("SteamVR is not running; recorder will not launch it");
         const auto init=reinterpret_cast<uint32_t(__cdecl*)(vr::EVRInitError*,vr::EVRApplicationType,const char*)>(GetProcAddress(library,"VR_InitInternal2"));
         const auto get=reinterpret_cast<void*(__cdecl*)(const char*,vr::EVRInitError*)>(GetProcAddress(library,"VR_GetGenericInterface"));
         shutdown=reinterpret_cast<void(__cdecl*)()>(GetProcAddress(library,"VR_ShutdownInternal"));
@@ -1203,13 +1581,29 @@ int wmain(int argc,wchar_t** argv) {
             return r;
         };
         ComPtr<ID3D11Device> device; ComPtr<ID3D11DeviceContext> context;
-        check(D3D11CreateDevice(adapter.Get(),D3D_DRIVER_TYPE_UNKNOWN,nullptr,0,nullptr,0,D3D11_SDK_VERSION,&device,nullptr,&context));
+        const bool video_device=SUCCEEDED(CardPicture::make_device(adapter.Get(),&device,&context));
+        if (!video_device) check(D3D11CreateDevice(adapter.Get(),D3D_DRIVER_TYPE_UNKNOWN,nullptr,0,nullptr,0,D3D11_SDK_VERSION,&device,nullptr,&context));
         check(CoInitializeEx(nullptr,COINIT_MULTITHREADED)); com=true; check(MFStartup(MF_VERSION)); media=true;
         // No output device or microphone (or an odd one): the picture is recorded with what opened, alone if nothing
         // did, and the report says why.
         const bool sounding=(with_sound || !microphone.empty()) && sound.open(with_sound,microphone,mic_volume);
         const auto sound_report=[&] { return report_sound(with_sound,!microphone.empty(),sounding,sound); };
         const auto sound_file=[&](const wchar_t* name) { return sound_files ? out/name : std::filesystem::path{}; };
+        // Pictures stay on the graphics card where the trial run says they can (4.0.1); otherwise they go through main memory.
+        std::string memory_reason; uint64_t left_out=0;
+        const auto open_video=[&](const std::filesystem::path& file,UINT w,UINT h,UINT bitrate) {
+            if (!video_device) memory_reason="no video device"; else if (!earlier_part_knows(out,w,h,memory_reason)) memory_reason=card_trial(card.AdapterLuid,w,h,fps,bitrate);
+            const UINT sound_rate=sounding?sound.mixer.rate:0;
+            if (memory_reason.empty()) try { encoder.open(file,w,h,fps,bitrate,true,sound_rate,device.Get()); return; }
+                catch (const std::exception& e) { memory_reason=e.what(); encoder.abandon(); }
+            encoder.open(file,w,h,fps,bitrate,true,sound_rate);
+        };
+        const auto picture_report=[&] {
+            Json r{{"path",encoder.card?"graphics card":"main memory"},{"left_out",left_out}};
+            if (!memory_reason.empty()) r["reason"]=memory_reason;
+            if (encoder.card) r.update({{"waited",encoder.card->waited},{"repeated",encoder.repeated},{"skipped",encoder.skipped}});
+            return r;
+        };
         if (showcase || one_eye>=0) {
             // Showcase: the left eye cropped to 16:9 and steadied. One eye: the chosen eye whole, as the headset
             // shows it (the side-by-side field of view), with the pose of each frame logged for steadying later.
@@ -1229,27 +1623,32 @@ int wmain(int argc,wchar_t** argv) {
             const std::wstring video_name=whole?(eye_index?L"right-eye.mp4":L"left-eye.mp4"):L"showcase.mp4";
             if (!std::filesystem::create_directories(out)) throw std::runtime_error("Output appeared during startup; refusing to overwrite");
             output_created=true;
-            encoder.open(out/video_name,ow,oh,fps,bitrate,true,sounding?sound.mixer.rate:0);
+            open_video(out/video_name,ow,oh,bitrate);
             std::ofstream frames(out/L"frames.jsonl",std::ios::binary);
             if (!frames) throw std::runtime_error("Cannot write frame sidecar");
             ShowcaseCrop crop; crop.open(device.Get(),ow,oh);
             timeBeginPeriod(1);  // 2 ms polls: a new game frame is noticed within a few ms of arriving
-            Steady steady; std::vector<BYTE> pixels,pending,print,last_print;
+            Steady steady; Picture picture,pending; std::vector<BYTE> pixels,print,last_print;
             Sleep(250); const auto start=std::chrono::steady_clock::now();
             if (sounding) sound.begin(encoder,qpc_100ns(),sound_file(L"game.wav"),sound_file(L"microphone.wav"));
             GpuLog gpu; gpu.start(out/L"gpu.jsonl",card.AdapterLuid,pid,card_mb,start);
             SlowGame slow(min_game_fps,slow_seconds);
             uint64_t count=0,unsteadied=0,too_soon=0; uint32_t last_index=0; bool have_index=false; const auto start_ms=utc();
-            double pending_t=-1, waiting_since=-1;
+            save_report(out/L"recording.json",{{"status","recording"},{"style",style},{"pid",pid},{"started_unix_ms",start_ms},{"width",ow},{"height",oh},{"fps_target",fps}});
+            DiskWatch disk; disk.start(out,out/video_name);
+            double pending_t=-1, waiting_since=-1; int full_in_a_row=0;
             std::string end_reason="time_limit"; Json pauses=Json::array(); double paused_at=-1, t=0;
             Watchdog watchdog;
-            watchdog.start([&] { end_stalled(out,Json{{"style",style},{"pid",pid},{"started_unix_ms",start_ms},
-                {"frames",watchdog.frames.load()},{"width",ow},{"height",oh},{"bitrate",bitrate},{"fps_target",fps}},encoder); });
+            const auto stalled=[&](const char* note=nullptr) { Json r{{"style",style},{"pid",pid},{"started_unix_ms",start_ms},{"picture",picture_report()},
+                {"frames",watchdog.frames.load()},{"width",ow},{"height",oh},{"bitrate",bitrate},{"fps_target",fps}}; if (note) r["stall_note"]=note; end_stalled(out,r,encoder); };
+            watchdog.start(stalled); encoder.alive=[&] { watchdog.pulse(); };
             while (true) {
                 watchdog.pulse(); watchdog.frames=count;
                 t=std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count();
                 if (t>=seconds) break;
+                encoder.fill(static_cast<LONGLONG>(t*10000000));
                 if (steamvr_quitting(system)) { end_reason="steamvr_quit"; break; }
+                if (disk.low) { end_reason="disk_low"; break; }
                 if (std::filesystem::exists(out/L"STOP") || (argc==8&&std::filesystem::exists(argv[7]))) { end_reason="stopped"; break; }
                 if (game && WaitForSingleObject(game,0)==WAIT_OBJECT_0) { end_reason="game_exited"; break; }
                 if (compositor->GetCurrentSceneFocusProcess()!=pid) { if (paused_at<0) paused_at=t; slow.pause(t); Sleep(100); continue; }
@@ -1275,19 +1674,25 @@ int wmain(int argc,wchar_t** argv) {
                     if (!whole) view=steady.update(eye_pose,t,tau,max_angle);
                 } else ++unsteadied;
                 const auto capture_begin=utc();
-                if (whole) crop.whole(context.Get(),eye.view,eye.srgb,pixels);
+                if (whole) crop.draw_whole(context.Get(),eye.view,eye.srgb);
                 else {
                     ShowcaseCrop::Constants c{{tan_l,tan_r,tan_t,tan_b},{float(frame.half_width),float(frame.half_height),float(frame.centre_x),float(frame.centre_y)}};
                     qrows(view,c.rows);
-                    crop.read(context.Get(),eye.view,eye.srgb,c,pixels);
+                    crop.draw_crop(context.Get(),eye.view,eye.srgb,c);
                 }
+                if (!count) crop.bytes(context.Get(),pixels);  // the first picture is looked at
+                if (!crop.take(context.Get(),encoder,picture)) { ++left_out; if (++full_in_a_row>=50) { end_reason="recorder_stalled"; break; } continue; }  // 50 waits of 0.1 s
+                full_in_a_row=0;
                 if (compositor->GetCurrentSceneFocusProcess()!=pid) { if (paused_at<0) paused_at=t; slow.pause(t); continue; }  // frame discarded
                 if (paused_at>=0) { pauses.push_back({{"from_s",paused_at},{"to_s",t}}); paused_at=-1; }
-                bool nonblack=false; for (size_t i=0;i<pixels.size();i+=128) if (pixels[i]||pixels[i+1]||pixels[i+2]) { nonblack=true; break; }
-                if (!count&&!nonblack) throw std::runtime_error("Blank initial mirror; no useful video");
+                if (!count&&!nonblack(pixels)) throw std::runtime_error("Blank initial mirror; no useful video");
                 // Each frame lasts until the next one arrives, so the video keeps the game's real timing.
-                if (pending_t>=0) encoder.add(pending,static_cast<LONGLONG>(pending_t*10000000),static_cast<LONGLONG>((t-pending_t)*10000000));
-                std::swap(pending,pixels); pending_t=t;
+                if (encoder.card) encoder.add(picture,static_cast<LONGLONG>(t*10000000),0);
+                else {
+                    if (pending_t>=0) encoder.add(pending,static_cast<LONGLONG>(pending_t*10000000),static_cast<LONGLONG>((t-pending_t)*10000000));
+                    std::swap(pending,picture);
+                }
+                pending_t=t;
                 Json row{{"frame",count},{"video_seconds",t},{"capture_begin_ms",capture_begin},{"capture_end_ms",utc()},
                     {"clock_ms",GetTickCount64()},{"scene_frame",timed?Json(timing.m_nFrameIndex):Json(nullptr)}};
                 if (!whole) row["steady"]={view.w,view.x,view.y,view.z};
@@ -1299,8 +1704,10 @@ int wmain(int argc,wchar_t** argv) {
                 frames<<row.dump()<<'\n';
                 ++count; if (count%fps==0) frames.flush();
             }
-            watchdog.finish(); gpu.finish();
-            if (pending_t>=0) encoder.add(pending,static_cast<LONGLONG>(pending_t*10000000),10000000/fps);
+            watchdog.finish(); if (end_reason=="recorder_stalled") stalled("The video encoder stopped taking pictures; the video ends at the last saved fragment.");  // it could hold up the end too
+            gpu.finish(); disk.finish();
+            if (encoder.card) encoder.finish_pictures(static_cast<LONGLONG>(std::min(t,double(seconds))*10000000));
+            else if (pending_t>=0) encoder.add(pending,static_cast<LONGLONG>(pending_t*10000000),10000000/fps);
             sound.finish(); encoder.close(); timeEndPeriod(1);
             if (paused_at>=0) pauses.push_back({{"from_s",paused_at},{"to_s",t}});
             const double elapsed=std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count();
@@ -1308,7 +1715,7 @@ int wmain(int argc,wchar_t** argv) {
                 {"pid",pid},{"started_unix_ms",start_ms},{"frames",count},
                 {"frames_faster_than_video",too_soon},{"width",ow},{"height",oh},{"bitrate",bitrate},
                 {"fps_target",fps},{"captured_fps",count/elapsed},{"wall_seconds",elapsed},
-                {"timing","one sample per new game frame at its arrival time (variable frame rate, no repeats)"},
+                {"timing","each new game frame at its arrival time, in a video with an even frame rate (frames repeat where the game is slower)"},
                 {"source_eye_size",{eye.width,eye.height}},{"eye_tangents",{tan_l,tan_r,tan_t,tan_b}},
                 {"desktop_captured",false},{"input_sent",false}};
             if (whole) result.update({{"eye",eye_index?"right":"left"},{"video",std::filesystem::path(video_name).string()},
@@ -1317,8 +1724,8 @@ int wmain(int argc,wchar_t** argv) {
             else result.update({{"frames_unsteadied",unsteadied},
                 {"crop_half_tangents",{frame.half_width,frame.half_height}},{"crop_centre_tangents",{frame.centre_x,frame.centre_y}},{"pitch_degrees",pitch*180/std::acos(-1.0)},{"steady",{{"seconds",tau},{"margin_rad",max_angle}}},
                 {"method","OpenVR left-eye mirror; 16:9 view across the eye's width, lens shifted to the pitch, steadied with the pose each frame was rendered with"}});
-            result.update(sound_report()); result["gpu_memory"]=gpu.report(); result.update(slow_report(slow,end_reason,t));
-            std::ofstream(out/L"recording.json")<<result.dump(2)<<'\n';
+            result.update(sound_report()); result["gpu_memory"]=gpu.report(); result["picture"]=picture_report(); result.update(slow_report(slow,end_reason,t));
+            save_report(out/L"recording.json",result);
         } else {
             Eye eyes[2]; for (int i=0;i<2;++i) eyes[i].open(compositor,device.Get(),i);
             if (eyes[0].width!=eyes[1].width || eyes[0].height!=eyes[1].height) throw std::runtime_error("Eye sizes differ");
@@ -1326,30 +1733,35 @@ int wmain(int argc,wchar_t** argv) {
             if (!std::filesystem::create_directories(out)) throw std::runtime_error("Output appeared during startup; refusing to overwrite");
             output_created=true;
             const UINT bitrate=sbs_bitrate(ew*2,eh,fps);
-            encoder.open(out/L"clean-sbs.mp4",ew*2,eh,fps,bitrate,true,sounding?sound.mixer.rate:0);
+            open_video(out/L"clean-sbs.mp4",ew*2,eh,bitrate);
             std::ofstream frames(out/L"frames.jsonl",std::ios::binary);
             if (!frames) throw std::runtime_error("Cannot write frame sidecar");
-            std::vector<BYTE> pixels(static_cast<size_t>(ew)*2*eh*4);
+            std::vector<BYTE> pixels; Picture picture; int full_in_a_row=0;
             StereoResize resize; resize.open(device.Get(),ew,eh);
             Sleep(250); const auto start=std::chrono::steady_clock::now();
             if (sounding) sound.begin(encoder,qpc_100ns(),sound_file(L"game.wav"),sound_file(L"microphone.wav"));
             GpuLog gpu; gpu.start(out/L"gpu.jsonl",card.AdapterLuid,pid,card_mb,start);
             SlowGame slow(min_game_fps,slow_seconds);
             uint64_t count=0; const auto start_ms=utc();
+            save_report(out/L"recording.json",{{"status","recording"},{"pid",pid},{"started_unix_ms",start_ms},{"width",ew*2},{"height",eh},{"fps_target",fps}});
+            DiskWatch disk; disk.start(out,out/L"clean-sbs.mp4");
             // A hitch, loading stall or hang can hand SteamVR's scene to another process. Nothing is read
             // then (another application is never captured); the video holds its last frame and resumes
             // when WuWa has the scene again, so one recording spans scene changes.
             std::string end_reason="time_limit"; Json pauses=Json::array(); double paused_at=-1, t=0;
             Watchdog watchdog;
-            watchdog.start([&] { end_stalled(out,Json{{"pid",pid},{"started_unix_ms",start_ms},{"frames",watchdog.frames.load()},
-                {"width",ew*2},{"height",eh},{"bitrate",bitrate},{"fps_target",fps},
-                {"source_eye_size",{eyes[0].width,eyes[0].height}},{"method","OpenVR per-eye mirror; GPU SBS resize and one readback"}},encoder); });
+            const auto stalled=[&](const char* note=nullptr) { Json r{{"pid",pid},{"started_unix_ms",start_ms},{"frames",watchdog.frames.load()},
+                {"width",ew*2},{"height",eh},{"bitrate",bitrate},{"fps_target",fps},{"picture",picture_report()},
+                {"source_eye_size",{eyes[0].width,eyes[0].height}},{"method","OpenVR per-eye mirror; GPU SBS resize"}}; if (note) r["stall_note"]=note; end_stalled(out,r,encoder); };
+            watchdog.start(stalled); encoder.alive=[&] { watchdog.pulse(); };
             while (true) {
                 watchdog.pulse(); watchdog.frames=count;
                 const auto current=std::chrono::steady_clock::now();
                 t=std::chrono::duration<double>(current-start).count();
                 if (t>=seconds) break;
+                encoder.fill(static_cast<LONGLONG>(t*10000000));
                 if (steamvr_quitting(system)) { end_reason="steamvr_quit"; break; }
+                if (disk.low) { end_reason="disk_low"; break; }
                 if (std::filesystem::exists(out/L"STOP") || (argc==8&&std::filesystem::exists(argv[7]))) { end_reason="stopped"; break; }
                 if (game && WaitForSingleObject(game,0)==WAIT_OBJECT_0) { end_reason="game_exited"; break; }
                 if (compositor->GetCurrentSceneFocusProcess()!=pid) {
@@ -1362,13 +1774,15 @@ int wmain(int argc,wchar_t** argv) {
                     gpu.note(timing.m_nFrameIndex); slow.sample(t,timing.m_nFrameIndex);
                     if (slow.slow()) { end_reason="slow_game"; break; }
                 }
-                resize.read(context.Get(),eyes[0].view,eyes[1].view,eyes[0].srgb,eyes[1].srgb,pixels);
+                resize.draw(context.Get(),eyes[0].view,eyes[1].view,eyes[0].srgb,eyes[1].srgb);
+                if (!count) resize.bytes(context.Get(),pixels);  // the first picture is looked at
+                if (!resize.take(context.Get(),encoder,picture)) { ++left_out; if (++full_in_a_row>=50) { end_reason="recorder_stalled"; break; } continue; }  // 50 waits of 0.1 s
+                full_in_a_row=0;
                 if (compositor->GetCurrentSceneFocusProcess()!=pid) { if (paused_at<0) paused_at=t; slow.pause(t); continue; }  // frame discarded
                 if (paused_at>=0) { pauses.push_back({{"from_s",paused_at},{"to_s",t}}); paused_at=-1; }
-                bool nonblack=false; for (size_t i=0;i<pixels.size();i+=128) if (pixels[i]||pixels[i+1]||pixels[i+2]) { nonblack=true; break; }
-                if (!count&&!nonblack) throw std::runtime_error("Blank initial mirror; no useful video");
+                if (!count&&!nonblack(pixels)) throw std::runtime_error("Blank initial mirror; no useful video");
                 const auto capture_end=utc();
-                encoder.add(pixels,static_cast<LONGLONG>(t*10000000),10000000/fps);
+                encoder.add(picture,static_cast<LONGLONG>(t*10000000),10000000/fps);
                 frames<<Json{{"frame",count},{"video_seconds",t},{"capture_begin_ms",capture_begin},{"capture_end_ms",capture_end},
                     {"clock_ms",GetTickCount64()},{"scene_frame",timed?Json(timing.m_nFrameIndex):Json(nullptr)}}.dump()<<'\n';
                 ++count; if (count%fps==0) frames.flush();
@@ -1376,7 +1790,8 @@ int wmain(int argc,wchar_t** argv) {
                 const auto remaining=std::chrono::duration_cast<std::chrono::milliseconds>(target-std::chrono::steady_clock::now()).count();
                 if (remaining>0) Sleep(static_cast<DWORD>(remaining));
             }
-            watchdog.finish(); gpu.finish();
+            watchdog.finish(); if (end_reason=="recorder_stalled") stalled("The video encoder stopped taking pictures; the video ends at the last saved fragment.");  // it could hold up the end too
+            gpu.finish(); disk.finish(); encoder.finish_pictures(static_cast<LONGLONG>(std::min(t,double(seconds))*10000000));
             sound.finish(); encoder.close();
             if (paused_at>=0) pauses.push_back({{"from_s",paused_at},{"to_s",t}});
             const double elapsed=std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count();
@@ -1384,16 +1799,21 @@ int wmain(int argc,wchar_t** argv) {
                 {"pid",pid},{"started_unix_ms",start_ms},{"frames",count},{"width",ew*2},{"height",eh},{"bitrate",bitrate},
                 {"fps_target",fps},{"captured_fps",count/elapsed},{"wall_seconds",elapsed},
                 {"timing","wall-clock presentation timestamps; encoder may repeat frames to meet target FPS"},
-                {"source_eye_size",{eyes[0].width,eyes[0].height}},{"method","OpenVR per-eye mirror; GPU SBS resize and one readback"},
+                {"source_eye_size",{eyes[0].width,eyes[0].height}},{"method","OpenVR per-eye mirror; GPU SBS resize"},
                 {"stereo_gpu_synchronized",false},{"desktop_captured",false},{"input_sent",false}};
-            result.update(sound_report()); result["gpu_memory"]=gpu.report(); result.update(slow_report(slow,end_reason,t));
-            std::ofstream(out/L"recording.json")<<result.dump(2)<<'\n';
+            result.update(sound_report()); result["gpu_memory"]=gpu.report(); result["picture"]=picture_report(); result.update(slow_report(slow,end_reason,t));
+            save_report(out/L"recording.json",result);
         }
-        shutdown(); initialized=false; FreeLibrary(library); library=nullptr; MFShutdown(); media=false; CoUninitialize(); com=false;
+        shutdown(); initialized=false; FreeLibrary(library); library=nullptr; encoder.release(); MFShutdown(); media=false; CoUninitialize(); com=false;
         std::cout<<result.dump()<<'\n'; return 0;
     } catch (const std::exception& e) {
-        sound.stop(); try { encoder.close(); } catch (...) {}
+        // The reason first; then the file, which a broken graphics device can hold up: 5 s at most, as in end_stalled.
         if (output_created) std::ofstream(out/L"recording-error.txt")<<e.what()<<'\n';
+        static std::atomic<bool> closed{false};
+        std::thread([&] { try { sound.stop(); } catch (...) {} try { encoder.close(true); } catch (...) {} closed=true; }).detach();
+        for (int i=0;i<500 && !closed;++i) Sleep(10);
+        if (!closed) { std::cerr<<e.what()<<std::endl; ExitProcess(1); }
+        encoder.release();
         if (initialized&&shutdown) shutdown(); if (library) FreeLibrary(library); if (media) MFShutdown(); if (com) CoUninitialize();
         std::cerr<<e.what()<<'\n'; return 1;
     }

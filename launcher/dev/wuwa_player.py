@@ -1202,6 +1202,9 @@ RECORD_EYE_WIDTHS = (720, 1024, 1280, 1536, 2048)
 # recordings has less than this free (a part is up to ~1.7 GB at 2048 px per eye), never at a fixed length:
 # the one-hour bound of 11 Oct cut a session silently on 19 Oct and lost 19 minutes the owner wanted.
 RECORD_MIN_FREE_BYTES = 10 * 1024 ** 3
+# One part of a long recording (4.0.1; 5 minutes before). A new part starts a new recorder, which cost a full graphics
+# card 1 to 15 s of freezing each time. The recorder itself ends a part when less than 2 GB are free.
+RECORD_PART_SECONDS = 1800
 # Side by side, the showcase crop of the left eye, or one eye's whole view (left_eye / right_eye, SteamVR).
 RECORD_STYLES = ('sbs', 'showcase', 'left_eye', 'right_eye')
 # A microphone (1.2.6, SteamVR): mixed into the video's sound and saved alone as microphone.wav. The choice is '' (none),
@@ -1329,7 +1332,7 @@ def start_recording(video_only=False, fps=30, eye_width=1024, expected_pid=None,
                ('wuwa-recorder.exe','wuwa-simulator-recorder.exe')): raise ValueError('Recorder is not included in this package.')
     what={'showcase':'showcase video (one eye, steadied, 16:9)','left_eye':'left-eye video (its whole view)',
           'right_eye':'right-eye video (its whole view)'}.get(style,'stereo video')
-    begin_job('recording',f'Recording {what} at a target of {fps} fps (5-minute parts until you stop it)',
+    begin_job('recording',f'Recording {what} at a target of {fps} fps (30-minute parts until you stop it)',
               lambda: record_playtest(video_only,fps,eye_width,source,style,pitch,sound,microphone,mic_volume,sound_files,
                                       slow_fps,slow_seconds),
               prepare=lambda: RECORDING.update(recording_target(pid)))
@@ -1359,8 +1362,7 @@ def record_playtest(video_only=False, fps=30, eye_width=1024, source='auto', sty
     try:
         spec=importlib.util.spec_from_file_location('wuwa_recording',config().app/'dev/record-wuwa.py')
         module=importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
-        # Each part is a complete recording (video, camera sidecar, replay) of at most 5 minutes, the
-        # recorder's and the camera trace's tested bound. A part that ran its full time starts the next
+        # Each part is a complete recording (video, camera data, replay) of at most half an hour. A part that ran its full time starts the next
         # one at once, with the same id and stop file, so a long session needs no restarts.
         while True:
             folder=first if not parts else first.with_name(f'{first.name}-part{len(parts)+1}')
@@ -1370,7 +1372,7 @@ def record_playtest(video_only=False, fps=30, eye_width=1024, source='auto', sty
                 break
             with LOCK:
                 RECORDING['folder']=str(folder)
-            args=argparse.Namespace(output=folder,seconds=300,stop_file=stop_file,video_only=video_only,
+            args=argparse.Namespace(output=folder,seconds=RECORD_PART_SECONDS,stop_file=stop_file,video_only=video_only,
                 recorder=config().app/'dev-tools/wuwa-recorder.exe',openvr=config().app/'dev-tools/openvr_api.dll',
                 simulator_recorder=config().app/'dev-tools/wuwa-simulator-recorder.exe',source=source,
                 pid=RECORDING.get('pid'),fps=fps,eye_width=eye_width,profile=config().profile,style=style,pitch=pitch,sound=sound,
@@ -1387,12 +1389,13 @@ def record_playtest(video_only=False, fps=30, eye_width=1024, source='auto', sty
                 ended=report.get('end_reason')
             except (OSError,ValueError,AttributeError):
                 report,ended={},None
+            if ended=='disk_low': low_space=True
             if ended=='slow_game':
                 slow=(report.get('slow_game') or {}).get('fps')
             if ended!='time_limit' or stop_file.exists() or RECORDING.get('stopping'):
                 break
         where=str(first) if len(parts)==1 else f'{first} (+{len(parts)-1} more parts beside it)'
-        if low_space: where+='. Stopped early: less than 10 GB free on the drive for recordings'
+        if low_space: where+='. Stopped early: '+('the drive for recordings is nearly full' if ended=='disk_low' else 'less than 10 GB free on the drive for recordings')
         if ended=='slow_game':
             RECORDING_STOP.update(reason='slow_game', ms=int(time.time()*1000), min_fps=slow_fps, seconds=slow_seconds,
                                   fps=slow if isinstance(slow,(int,float)) else None)

@@ -52,9 +52,12 @@ struct Setting {
 };
 inline Setting distance{"r.StaticMeshLODDistanceScale", L"r.StaticMeshLODDistanceScale"};
 inline Setting hidden_check{"r.HZBOcclusion", L"r.HZBOcclusion"};
+// One centre per shadow layer, kept for both eyes: WuWaViewDetailPolicy.hpp, 3.
+inline Setting shadow_centres{"r.Shadow.EnableCSMStable", L"r.Shadow.EnableCSMStable"};
 // While true, VR.cpp leaves r.HZBOcclusion alone.
 inline bool holds_hidden_check() { return hidden_check.owned.load(std::memory_order_relaxed); }
 inline nlohmann::json diagnostic_status() {
-    return {{"distance", distance.diagnostic()}, {"hidden_check", hidden_check.diagnostic()}};
+    return {{"distance", distance.diagnostic()}, {"hidden_check", hidden_check.diagnostic()},
+        {"shadow_centres", shadow_centres.diagnostic()}};
 }
 } // namespace wuwa_view_detail

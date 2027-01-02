@@ -83,7 +83,7 @@
   "helperStopped": "启动器助手尚未运行。",
   "recordStop": "停止录制",
   "openRecordings": "打开录制文件夹",
-  "recordPrivacy": "分享前请检查视频中的玩家姓名、账号信息和语音。录制会按每段五分钟分段进行，直到你停止录制或游戏关闭。",
+  "recordPrivacy": "分享前请检查视频中的玩家姓名、账号信息和语音。录制会持续到你停止录制或游戏关闭，每 30 分钟开始一个新文件。",
   "controls": "操作说明",
   "report": "反馈问题（在线英文）",
   "copyDiagnostics": "复制诊断信息",

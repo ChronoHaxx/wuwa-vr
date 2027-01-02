@@ -1,20 +1,20 @@
-WUWA VR — 4.0.0 BETA / FOCUSED USER CHECKS
-App 4.0.0 | Package beta-4-0-0 | Build game-4-0-0 | Game 4.0 | 29 Dec 21:08 GMT
+WUWA VR — 4.0.1 BETA / FOCUSED USER CHECKS
+App 4.0.1 | Package beta-4-0-1 | Build game-4-0-1 | Game 4.0 | 2 Jan 11:25 GMT
 
 Record Pass / Fail / Blocked / Not tested. Automated checks are not user results.
 Close game and injector before updating package or changing runtime.
 
-[ ] Update the app to 4.0.0 and restart it with the game closed: the VR mod
-    row offers Update to 4.0.0 beta; after it, Back to previous version
-    returns to 1.2.8, and your settings are the ones you had.
-    If using simulator, explicitly choose Use bundled simulator. Confirm ready.
-[ ] Full VR: the HUD and the menus sit on the panel in front of you, not on your head.
-[ ] LT + RT, then R3, ten times: a short black blink, then the new view.
-[ ] Stereo screen and mono theatre: turn the camera; no old picture flashes.
-[ ] Freecam (R3 twice) flies, also while another desktop window is in front.
-[ ] Resonators screen: the floor shows the present character on every tab.
-[ ] Steam copy of 4.0: the log has "[WuWaSelfPort]" lines for another 4.0 build
-    and the HUD is whole.
+[ ] Update the app to 4.0.1 and restart it with the game closed: it installs
+    4.0.1 beta by itself; after it, Back to previous version returns to
+    4.0.0, and your settings are the ones you had.
+[ ] Full VR, story close-ups: you come nearer than the game's camera, but never
+    inside a person.
+[ ] Background blur off, freecam in a story scene: everything is sharp.
+[ ] Fly fast over a sunny area: distant shadows are there in both eyes at once.
+[ ] Record for more than five minutes: one video, no pause at five minutes, and
+    picture and sound together at the end. Also on AMD and Intel cards.
+[ ] A flat film inside a 3D story scene shows on the big screen and full VR
+    comes back when it ends.
 
 PS4/PS5 hardware and physical-headset comfort remain separate pending checks.
 See the player guide on the website (BUILD GUIDE.html links it in ten languages) for controls,

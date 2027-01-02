@@ -51,7 +51,7 @@ class RecordingParts(unittest.TestCase):
         self.assertEqual(folders[2].name, folders[0].name + '-part3')
         self.assertEqual(len({c[1] for c in self.calls}), 1, 'every part shares one stop file')
         self.assertEqual(len({c[3]['id'] for c in self.calls}), 1, 'every part keeps the recording id')
-        self.assertTrue(all(c[2] == 300 for c in self.calls))
+        self.assertTrue(all(c[2] == 1800 for c in self.calls))
         self.assertEqual(self.calls[1][3]['folder'], str(folders[1]), 'the snapshot reports the current part')
         self.assertIn('+2 more parts', message)
         self.assertFalse(player.RECORDING['running'])
@@ -85,6 +85,11 @@ class RecordingParts(unittest.TestCase):
         self.assertEqual(len(self.calls), 2)
         self.assertIn('less than 10 GB free', message)
         self.assertIn('+1 more parts', message)
+
+    def test_a_drive_that_fills_up_during_a_part_ends_the_recording(self):
+        message = self.run_with(['time_limit', 'disk_low', 'time_limit'])
+        self.assertEqual(len(self.calls), 2)
+        self.assertIn('nearly full', message)
 
     def test_low_space_before_the_first_part_is_an_error(self):
         with patch.object(player, 'recording_space_left', lambda folder: 1024 ** 3):

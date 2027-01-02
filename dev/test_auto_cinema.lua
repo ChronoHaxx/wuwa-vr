@@ -2,7 +2,9 @@
 local module_path = arg[1] or "mod/lua/wuwa_auto_cinema.lua"
 local M = assert(loadfile(module_path))()
 local MOVIE = "MediaPlayer /Game/Aki/UI/UIResources/UiPlot/VideoPlayer/CommonVideoPlayer.CommonVideoPlayer"
+local SEQUENCE_MOVIE = "MediaPlayer /Game/Aki/Sequence/Common_Seq/Video/MP_SequenceV2.MP_SequenceV2"
 local STORY = "Class /Script/LGUI.UIExtendToggleSpriteTransition"
+local PLOT = "TypeScriptGeneratedClass /Game/Aki/TypeScript/Game/Module/Sequence/PlotBlueprintFunctionLibrary.PlotBlueprintFunctionLibrary_C"
 local function named(s) return {to_string = function() return s end} end
 local function field(name, kind)
     return {get_fname = function() return named(name) end,
@@ -49,8 +51,19 @@ local function fixture()
     viewport_class.properties.World = field("World", "ObjectProperty")
     f.movie, f.story = object(f.movie_class, MOVIE), object(f.story_class, "Story toggle", f.world)
     f.other = object(f.movie_class, "MediaPlayer /Game/Fixture/Other.Other")
-    getter(f.movie_class, "IsPlaying", function() return f.playing end)
-    getter(f.movie_class, "IsPaused", function() return f.paused end)
+    f.film = object(f.movie_class, SEQUENCE_MOVIE)
+    f.film_playing, f.film_paused = false, false
+    getter(f.movie_class, "IsPlaying", function(o) if o == f.film then return f.film_playing end return f.playing end)
+    getter(f.movie_class, "IsPaused", function(o) if o == f.film then return f.film_paused end return f.paused end)
+    -- The plot library: IsInPerformingPlot(__WorldContext) -> bool on the class default object.
+    f.plot_class, f.plot = class(PLOT), false
+    local context, performing = field("__WorldContext", "ObjectProperty"), field("ReturnValue", "BoolProperty")
+    function context:get_next() return performing end
+    function performing:get_next() return nil end
+    f.plot_class.functions.IsInPerformingPlot = {get_child_properties = function() return context end}
+    f.plot_default = object(f.plot_class, "Default plot library")
+    function f.plot_default:IsInPerformingPlot() return f.plot end
+    function f.plot_class:get_class_default_object() return f.plot_default end
     getter(f.movie_class, "IsPreparing", function() return f.preparing end)
     getter(f.story_class, "GetIsActiveAndEnable", function() return f.story_active end)
     f.story_class.properties.TransitionState = field("TransitionState", "StructProperty")
@@ -68,9 +81,10 @@ local function fixture()
         get_engine = function() return f.engine end,
         find_uobject = function(_, name)
             f.lookups = f.lookups + 1
-            assert(name:sub(1, 6) == "Class ", "Asset/global object lookup was attempted")
+            assert(name:sub(1, 6) == "Class " or name == PLOT, "Asset/global object lookup was attempted")
             if f.lookup_error then error("lookup failed") end
             if f.missing_classes then return nil end
+            if name == PLOT then return f.plot_class end
             return name == STORY and f.story_class or f.movie_class
         end}, types = {UObjectHook = {get_objects_by_class = function(c, defaults)
             f.queries = f.queries + 1; assert(defaults == false)
@@ -233,12 +247,62 @@ test("optional require/factory failures retain their actual cause and log once o
     end
     package.loaded.wuwa_auto_cinema, package.loaded.wuwa_hud_refresh, package.preload.wuwa_auto_cinema = old_cinema, old_hud, old_preload
 end)
-test("a video of another player is written to the log once and never switches the view", function()
+test("a video of another player is written to the log at start and stop, bounded, and never switches the view", function()
     local f = fixture(); f.movie_list = {f.other}; f:enable(); f.playing = true
     for _ = 1, 5 do f:tick() end
     local found = 0
     for _, line in ipairs(f.logs) do if tostring(line):find("Fixture/Other", 1, true) then found = found + 1 end end
     assert(found == 1, "logged " .. found .. " times")
     assert(f:last().active == 0, "another player's video switched the view")
+    f.playing = false; f:tick(); f:tick(); f.playing = true; f:tick()
+    local lines = {}
+    for _, line in ipairs(f.logs) do if tostring(line):find("Fixture/Other", 1, true) then lines[#lines + 1] = line end end
+    assert(#lines == 3 and lines[2]:find("has stopped", 1, true) and lines[3]:find("is playing", 1, true), "start, stop, start")
+    for _ = 1, 100 do f.playing = not f.playing; f:tick() end
+    lines = 0
+    for _, line in ipairs(f.logs) do if tostring(line):find("Fixture/Other", 1, true) then lines = lines + 1 end end
+    assert(lines == 60, "the log is not bounded: " .. lines)
+end)
+-- A film cut into a 3D story scene (4.0's prologue): the sequence's own player.
+local function story_scene()
+    local f = fixture(); f.values.WuWaControls_AutoCinemaSample = "lease-v2"
+    f.movie_list = {f.movie, f.film}; f.plot = true
+    f:enable(); assert(f:last().active == 4, "the plot alone must not be a movie")
+    return f
+end
+test("a story scene's own film counts as the story video while it plays, and only then", function()
+    local f = story_scene()
+    f.film_playing = true; f:tick(); assert(f:last().active == 5 and f:last().detail:find("story scene film playing", 1, true))
+    f.film_playing = false; f:tick(); assert(f:last().active == 4 and f:last().hold == 0 and f:last().known == 7)
+    for _, line in ipairs(f.logs) do assert(not tostring(line):find("another player", 1, true), "the known film was logged as unknown") end
+end)
+test("the next film, opened paused by the scene, neither starts nor holds the screen", function()
+    local f = story_scene()
+    f.film_paused = true; f:tick(); assert(f:last().active == 4 and f:last().hold == 0)
+    f.film_playing, f.film_paused = true, false; f:tick(); assert(f:last().active == 5)
+    f.film_playing, f.film_paused = false, true; f:tick(); assert(f:last().active == 4 and f:last().hold == 0)
+end)
+test("a film player left playing after the plot does not hold the screen, and is written to the log", function()
+    local f = story_scene()
+    f.film_playing = true; f:tick(); assert(f:last().active == 5)
+    f.plot = false; for _ = 1, 5 do f:tick() end; assert(f:last().active == 0 and f:last().known == 7)
+    local found = 0
+    for _, line in ipairs(f.logs) do if tostring(line):find("another player", 1, true) and tostring(line):find("MP_SequenceV2", 1, true) then found = found + 1 end end
+    assert(found == 1, "logged " .. found .. " times")
+end)
+test("without the plot's state (an older backend) the film never switches the view", function()
+    local f = fixture(); f.movie_list = {f.movie, f.film}; f.film_playing, f.plot = true, true; f:enable(); f:tick()
+    assert(f:last().active == 0 and f:last().known == 3)
+end)
+test("the film works while the story video player is not loaded, and its stop is a known stop", function()
+    local f = story_scene(); f.movie_list = {f.film}
+    f.film_playing = true; f:tick(); assert(f:last().active == 5)
+    f.film_playing = false; f:tick(); assert(f:last().active == 4 and f:last().known == 7)
+    f.movie_list = {}; f:tick(); assert(f:last().known == 6 and f:last().detail:find("not loaded"))
+end)
+test("the story video still wins its own hold while a scene film is stopped", function()
+    local f = story_scene()
+    f.playing = true; f:tick(); assert(f:last().active == 5)
+    f.playing, f.paused = false, true; f:tick(); assert(f:last().active == 4 and f:last().hold == 1)
 end)
 print("PASS: " .. passed .. " auto-cinema detector/integration groups; no native/game writes")

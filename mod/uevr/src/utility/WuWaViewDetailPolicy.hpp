@@ -1,5 +1,5 @@
 #pragma once
-// Two engine choices that spoil the picture in VR (23 Dec 2026, game 4.0).
+// Three engine choices that spoil the picture in VR (23 and 31 Dec 2026, game 4.0).
 //
 // 1. Detail distance. Unreal picks a model's detail level from its size on the screen, which is
 //    max(P00, P11) / 2 * radius / distance. A VR eye covers more degrees than the flat 16:9 view, so
@@ -11,6 +11,10 @@
 //    each object's box against the full depth buffer. A box that lies flush with a wall fails that test on and off, and the object
 //    blinks (the 4.0 hotel's lit windows). Method 1 tests against a coarser, more careful depth
 //    and keeps them. It needs a separate history for each eye, so only with Native Stereo Fix.
+// 3. Shadow layer centres. With r.Shadow.EnableCSMStable 1 the sun keeps one centre per shadow layer and moves it only
+//    when it is off by more than 6 % of the layer's radius (0x558f2e0, light +0x2c8, keyed by layer, not by eye). The
+//    other eye looks a little to the side, so a strip at its edge lies outside the layer and has no shadow there: large
+//    shadows missing in one eye. With 0 each eye's layer is centred on what that eye sees.
 //
 // Game-thread policy, independent of the SDK (dev/test_view_detail.cpp). IO resolves the variable
 // again for every read and write. Same ownership rules as WuWaTerrainLodPolicy.hpp.

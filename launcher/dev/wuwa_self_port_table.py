@@ -247,7 +247,7 @@ REVIEWED40_RANGE = re.compile(r"\{\s*0x[0-9a-f]+\s*,\s*(?:0x)?[0-9a-f]+\s*,\s*0x
 
 def reviewed40_sites(src: Path) -> list:
     """The live (4.0) side of the reviewed 4.0 tables, as reviewed38_sites does for 3.8: every range, the god-ray pass, the far-lighting site,
-    the execute slot of the menu vtable, and the two vtables that only code points at."""
+    the shadow store's two places, the execute slot of the menu vtable, and the two vtables that only code points at."""
     out = []
     for name, count in (("WuWaLgui40.hpp", 58), ("WuWaRender40.hpp", 18)):
         path = src / "utility" / name
@@ -272,11 +272,16 @@ def reviewed40_sites(src: Path) -> list:
     assert clv_site and clv_code, "WuWaRender40.hpp changed shape"
     code = bytes(int(b, 16) for b in re.findall(r"0x([0-9a-f]{2})", clv_code.group(1)))
     out.append(port.Site("WuWaRender40.hpp", 0, 0, 0, int(clv_site.group(1), 16), "hash_range", size=len(code), old_hash=port.fnv(code)))
+    shadow = re.findall(r"\{0x([0-9a-f]+), 0x([0-9a-f]+), 0x([0-9a-f]{16})ULL\}",
+                        (src / "utility" / "WuWaShadowFollow40.hpp").read_text(encoding="utf-8"))
+    assert len(shadow) == 2, "WuWaShadowFollow40.hpp changed shape"
+    out += [port.Site("WuWaShadowFollow40.hpp", 0, 0, 0, int(rva, 16), "hash_range", size=int(size, 16), old_hash=int(code_hash, 16))
+            for rva, size, code_hash in shadow]
     return out
 
 
 REVIEWED = {38: reviewed38_sites, 40: reviewed40_sites}
-TABLES = {38: "WuWaLgui38.hpp, WuWaRender38.hpp", 40: "WuWaLgui40.hpp, WuWaRender40.hpp, WuWaGodRay40.hpp"}
+TABLES = {38: "WuWaLgui38.hpp, WuWaRender38.hpp", 40: "WuWaLgui40.hpp, WuWaRender40.hpp, WuWaGodRay40.hpp, WuWaShadowFollow40.hpp"}
 
 
 def build(img: port.Image, src: Path, reviewed: int = 0):

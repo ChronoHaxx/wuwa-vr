@@ -2,6 +2,18 @@
   "schema": 1,
   "releases": [
     {
+      "id": "beta-4-0-1",
+      "displayName": "4.0.1 beta · 2 Jan 11:25 GMT",
+      "gameVersion": "4.0",
+      "buildId": "game-4-0-1",
+      "channel": "beta",
+      "published": "2027-01-02T11:26:21.454526+00:00",
+      "url": "https://github.com/ChronoHaxx/wuwa-vr/releases/download/beta-4-0-1/WuWa-VR-Launcher.zip",
+      "sha256": "8b90db049acf2355827923e9d702f06147fbf07c1261d0b8f409ee7614fb0b63",
+      "size": 53897934,
+      "notesUrl": "https://github.com/ChronoHaxx/wuwa-vr/releases/tag/beta-4-0-1"
+    },
+    {
       "id": "beta-4-0-0",
       "displayName": "4.0.0 beta · 29 Dec 21:08 GMT",
       "gameVersion": "4.0",

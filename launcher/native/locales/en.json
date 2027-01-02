@@ -83,7 +83,7 @@
   "helperStopped": "The launcher helper is not running.",
   "recordStop": "Stop recording",
   "openRecordings": "Open recordings",
-  "recordPrivacy": "Review recordings for player names, account details and voices before sharing. It records in five-minute parts until you stop it or the game closes.",
+  "recordPrivacy": "Review recordings for player names, account details and voices before sharing. It records until you stop it or the game closes; a new file begins every 30 minutes.",
   "controls": "Controls",
   "report": "Report an issue",
   "copyDiagnostics": "Copy diagnostics",

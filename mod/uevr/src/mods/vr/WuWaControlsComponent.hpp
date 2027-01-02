@@ -29,6 +29,7 @@ namespace vrmod {
 class WuWaControlsComponent : public ModComponent {
 public:
     bool sync_eye_lod() const { return m_sync_eye_lod->value(); }
+    bool sync_eye_shadows() const { return m_sync_eye_shadows->value(); }
     bool stereo_dof() const { return m_stereo_dof->value(); }
     int stereo_dof_source() const { return m_stereo_dof_source->value(); }
     bool stereo_all_effects() const { return m_stereo_effects->value() == 1; }
@@ -430,6 +431,9 @@ private:
     // Native stereo: give the second eye the first eye's LOD distance factor and FOV so
     // far foliage and props switch LOD together (the game builds the second eye with 90).
     const ModToggle::Ptr m_sync_eye_lod{ModToggle::create("WuWaStereo_SyncEyeLod", true)};
+    // Native stereo, game 4.0: the second eye renews its distant sun shadows together with the first eye
+    // (WuWaShadowFollow40.hpp). Always wanted, so it has no menu entry; config.txt and the tests can turn it off.
+    const ModToggle::Ptr m_sync_eye_shadows{ModToggle::create("WuWaStereo_SyncEyeShadows", true)};
     // Bounded lighting-volume refresh; not a general material or NPC rim repair.
     const ModToggle::Ptr m_refill_far_lighting{ModToggle::create("WuWaStereo_RefillFarLighting", true)};
     // Screen-space ambient occlusion shades the two eyes differently with off-centre eye

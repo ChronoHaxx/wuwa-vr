@@ -46,9 +46,10 @@ def mask(text):
     return DIGITS.sub(lambda m: "#" * len(m.group(0)), text)
 
 
-def events(motion_path, started_ms):
-    """Real changes, in order: (t, set, gone, map, pawn); repeats and unchanged full snapshots drop out."""
-    state, where = {}, {"map": None, "pawn": None}
+def events(motion_path, started_ms, seen=None):
+    """Real changes, in order: (t, set, gone, map, pawn); repeats and unchanged full snapshots drop out.
+    seen: what was on screen before this file (the earlier pieces of a long recording); it is carried on."""
+    state, where = seen if seen is not None else ({}, {"map": None, "pawn": None})
     out = []
     with open(motion_path, "rb") as f:
         for line in f:
@@ -80,16 +81,29 @@ def events(motion_path, started_ms):
     return out
 
 
+def started_at(folder):
+    """When the video began (wall clock, ms), or None."""
+    meta = Path(folder) / "recording.json"
+    started = json.loads(meta.read_text(encoding="utf-8")).get("started_unix_ms") if meta.is_file() else None
+    return started if isinstance(started, (int, float)) else None
+
+
 def write(folder):
     """Writes scene.jsonl and scene.txt into a recording folder; returns the number of changes (0: nothing written)."""
     folder = Path(folder).resolve()
-    motion, meta = folder / "motion.jsonl", folder / "recording.json"
-    if not motion.is_file() or not meta.is_file():
+    # A recording of more than 5 minutes has its camera data in pieces: motion.jsonl, motion-2.jsonl, ...
+    pieces = [folder / "motion.jsonl"]
+    while (folder / f"motion-{len(pieces) + 1}.jsonl").is_file():
+        pieces.append(folder / f"motion-{len(pieces) + 1}.jsonl")
+    started = started_at(folder)
+    if not pieces[0].is_file() or started is None:
         return 0
-    started = json.loads(meta.read_text(encoding="utf-8")).get("started_unix_ms")
-    if not isinstance(started, (int, float)):
-        return 0
-    rows = events(motion, started)
+    seen = ({}, {"map": None, "pawn": None})
+    return save(folder, [row for piece in pieces for row in events(piece, started, seen)])
+
+
+def save(folder, rows):
+    folder = Path(folder).resolve()
     if not rows:
         return 0
     with open(folder / "scene.jsonl", "w", encoding="utf-8", newline="\n") as f:

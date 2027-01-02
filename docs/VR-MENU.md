@@ -293,7 +293,16 @@ REC badge with the elapsed time shows while recording.
    about 10 s, every lag spiral (18, 20 and 25 Oct 2026) stayed under 5 fps for
    longer than 20 s. Since 1.2.7 every SteamVR recording also writes
    `gpu.jsonl`, once a second: the graphics card's memory in use, the game's
-   share and its frame rate (`gpu_memory` in recording.json has the peaks), sound, **Microphone** (1.2.6,
+   share and its frame rate (`gpu_memory` in recording.json has the peaks). Since 4.0.1 the picture stays on
+   the graphics card from SteamVR's mirror to the encoder; `picture` in recording.json says which way it went
+   and why. A card that fails the short trial before a recording gets the older way through main memory
+   (`WUWA_RECORDER_PICTURE=memory` forces it). A video runs for 30 minutes before
+   the next part starts (4.0.1; 5 before: each new part was a new recorder, which froze
+   the game for 1 to 15 s on a full card and left about 4 s out). The camera data
+   stays in pieces of 4 minutes beside it, `motion.jsonl`, `motion-2.jsonl` and so on,
+   each with its page `replay.html`, `replay-2.html`. While the card is too busy for a
+   picture the last one stays up, so picture and sound stay together. Recording ends by itself
+   when less than 2 GB are free. Then sound, **Microphone** (1.2.6,
    `WuWaRecording_Microphone`, Off by default: Windows' default microphone or
    one by name from the launcher's list (`wuwa-recorder.exe --list-microphones`),
    saved as its Windows endpoint ID; one not plugged in shows as not connected
@@ -373,7 +382,8 @@ library is a TypeScript class that loads with the game world, so the detector
 looks each class up at most three times per world, 5 s apart, and a new world
 (login, teleport) allows three more. Test 17g's detector started at launch and
 gave up on the login screen; the lookups also stay out of the 50 ms budget. Automatic
-cinema keeps the widget and the story video player only. The plugin
+cinema keeps the widget, the story video player and, while a plot runs, the
+player of films inside 3D scenes (`MP_SequenceV2`, game 4.0). The plugin
 holds the detector's samples in a second lease with the cinema lease's timing:
 100 ms to confirm a scene, and the taller layout returns 500 ms after a verified
 end. This lease never changes the view.
@@ -474,6 +484,21 @@ since test 3f (closer than the 2D shot).
   unchanged.
 - **Where it applies:** only lenses of 60 degrees or less, in Game camera mode,
   in full VR.
+- **Where people really are (4.0.1):** on 1 Jan 2027 the eye ended inside Rover's
+  head. The game focused at 130 cm; her face was 75 cm from the camera, measured
+  from the shift between both eyes of the recording, and in five shots of six people
+  stood at 50 to 75 % of the focus distance. The capsule and bounds search had
+  missed her: one `Engine.Character` far behind was enough to end it. So
+  `faces.read` now reads the biped joints (`Bip001Head`, neck, chest, arms, hands) of
+  every mesh within 8 m (hider's background pass). The shot's subject is the head in
+  the 2D frame nearest its middle, at most 30 cm behind the focus; d and the closest
+  distance count from it, and the eye keeps 45 cm from every head bone ahead (the
+  face is about 10 cm in front of the bone) and 30 cm from other joints on its
+  way, also when someone walks up during the shot. With nobody found it goes
+  at most 35 % of the way to the focus. L3 + Y may come as near as 25 cm. The log's
+  `heads=n [depth/offset] free=` names who was found (cm from the game camera) and how far
+  the eye may go. With depth of field on, the focus is placed so that the face stays as
+  sharp as in the 2D shot. Checks: `dev/test_close_up_people.lua`.
 - **Hide characters at your eyes (test 16, `WuWaControls_HideNearCharacters`,
   default off; LT + RT, then Y):** some close-ups put the game camera just
   behind a head, outside the narrow 2D frame but inside the headset's wide view,
@@ -576,8 +601,10 @@ final settings exist:
 
 **Depth of field** (`WuWaStereo_DepthOfField`, default on). Mono theatre is
 a single view and keeps the blur. The camera script sets the engine's
-`ShowFlag.DepthOfField` console variable to 1 (force on) and back to 2 (the
-game decides), logging `[WuWaDoF]`. If the variable is missing from this build
+`ShowFlag.DepthOfField` console variable to 1 (force on). Off is 0 in full VR
+and on the stereo screen, and 2 (the game decides) in mono theatre. Until 4.0.0
+off was 2 everywhere, and story scenes seen from the free camera were still
+blurred (recordings of 26 Oct and 31 Dec). It logs `[WuWaDoF]`. If the variable is missing from this build
 the Now line says so. Blur size follows the lens's focal length, so at the
 headset's wide view a close-up's blur would almost vanish: in full VR, for
 lenses of 60 degrees or less, the f-stop is scaled by k squared (the same k as

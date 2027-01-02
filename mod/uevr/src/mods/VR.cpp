@@ -2451,6 +2451,7 @@ void VR::on_frame() {
     wuwa_planar_probe::configure_correction(wuwa_serial_stereo && planar_candidate);
     wuwa_god_ray::configure(wuwa_native_stereo && m_wuwa_god_ray_fix->value(), m_wuwa_god_ray_camera->value(), m_wuwa_god_ray_scale->value(),
         m_wuwa_god_ray_shear->value());
+    wuwa_shadow_follow::configure(wuwa_native_stereo && is_native_stereo_fix_enabled(), m_wuwa_controls.sync_eye_shadows());
     wuwa_reflection_capture::configure(wuwa_native_stereo && is_native_stereo_fix_enabled() &&
         is_native_stereo_fix_same_pass_enabled() && planar_candidate);
     wuwa_translucency::configure(wuwa_serial_stereo && translucent_candidate);

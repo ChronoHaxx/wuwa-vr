@@ -17,6 +17,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 
 ROOT=Path(__file__).resolve().parent.parent
@@ -28,6 +29,10 @@ MOTION_OUTPUT_BYTE_LIMIT=60*1024*1024
 # 18,000 rows). This separate safety bound leaves pacing headroom without
 # relaxing motion-row or byte limits or claiming encoded-frame identity.
 FRAME_ROW_LIMIT=60000
+# A video part may run for up to an hour (4.0.1): starting the recorder anew every 5 minutes froze the game for 1 to 15 s
+# on a full graphics card, and about 4 s went unrecorded each time. The mod writes camera data for 300 s and 60 MB at most,
+# so a longer recording has it in pieces: motion.jsonl, motion-2.jsonl and so on, each with its own replay page.
+LONGEST_PART,PIECE_SECONDS=3600,240
 spec=importlib.util.spec_from_file_location("wuwa_live",Path(__file__).with_name("wuwa-test.py"))
 live=importlib.util.module_from_spec(spec)
 spec.loader.exec_module(live)
@@ -58,6 +63,40 @@ def read_rows(path: Path, limit=12000, diagnostics=None):
             diagnostics['last_row_start_byte']=start
             if len(rows)>limit: raise ValueError("Recording row limit exceeded")
     return rows
+
+
+def frame_rows(path, between=None, diagnostics=None):
+    """The video's frame rows; between: only those captured from one wall-clock time (ms) up to another."""
+    if between is None: return read_rows(path,limit=FRAME_ROW_LIMIT,diagnostics=diagnostics)
+    diagnostics.update(missing=not path.is_file(),bytes_read=0,invalid_rows=0,invalid_line_numbers=[])
+    if diagnostics['missing']: return []
+    rows=[]
+    with path.open('rb') as source:
+        for number,line in enumerate(source,1):
+            diagnostics['bytes_read']+=len(line)
+            try: row=json.loads(line); at=row['capture_begin_ms']
+            except (ValueError,UnicodeError,KeyError,TypeError):
+                diagnostics['invalid_rows']+=1
+                if len(diagnostics['invalid_line_numbers'])<8: diagnostics['invalid_line_numbers'].append(number)
+                continue
+            if at>=between[1]: break
+            if at>=between[0]: rows.append(row)
+            if len(rows)>FRAME_ROW_LIMIT: raise ValueError("Recording row limit exceeded")
+    return rows
+
+
+def piece_name(name, piece):
+    """motion.jsonl, motion-2.jsonl, ...; replay.html, replay-2.html, ..."""
+    stem,dot,ending=name.partition('.')
+    return name if piece==1 else f'{stem}-{piece}{dot}{ending}'
+
+
+def save_json(path, data):
+    """On the disk itself and whole when this returns: a PC that crashes leaves no file of zeros (1 Jan 2027)."""
+    beside=path.with_name(path.name+'.new')
+    with beside.open('w',encoding='utf-8') as file:
+        file.write(json.dumps(data,indent=2)); file.flush(); os.fsync(file.fileno())
+    os.replace(beside,path)
 
 
 def correlate(frames, motion):
@@ -142,10 +181,11 @@ def motion_coverage(rows, diagnostics):
                 writer_finalized=finalized,truncated=truncated,end=ending,reader=diagnostics,warnings=warnings)
 
 
-def make_replay(folder: Path):
+def make_replay(folder: Path, piece=1, between=None):
+    """piece, between: one piece of a longer recording's camera data and the wall-clock time (ms) it covers."""
     frame_reads,motion_reads={},{}
-    frames=read_rows(folder/"frames.jsonl",limit=FRAME_ROW_LIMIT,diagnostics=frame_reads)
-    motion=read_rows(folder/"motion.jsonl",diagnostics=motion_reads)
+    frames=frame_rows(folder/"frames.jsonl",between,frame_reads)
+    motion=read_rows(folder/piece_name("motion.jsonl",piece),diagnostics=motion_reads)
     timeline=correlate(frames,motion)
     coverage=motion_coverage(motion,motion_reads)
     warnings=list(coverage['warnings'])
@@ -161,10 +201,15 @@ def make_replay(folder: Path):
     payload=compact_timeline(timeline)
     data=json.dumps(payload,separators=(",",":"),ensure_ascii=True).replace("<","\\u003c")
     template=Path(__file__).with_name("recording-replay.html").read_text(encoding="utf-8")
+    if between is not None and frames:
+        clock=lambda seconds: f'{int(seconds)//60}:{int(seconds)%60:02d}'
+        pages=[f'<a href="{piece_name("replay.html",n)}">{words}</a>' for n,words in ((piece-1,'before it'),(piece+1,'after it')) if n>=1]
+        where=f'<aside id="recording-piece"><p>The camera data on this page covers {clock(frames[0]["video_seconds"])} to {clock(frames[-1]["video_seconds"])} of the video. Other pages: {", ".join(pages)}.</p></aside>'
+        template=template.replace('<video id="video"',where+'<video id="video"',1)
     if warnings:
         notice='<aside id="recording-coverage" role="status"><strong>Recording coverage warning</strong><p>'+'</p><p>'.join(html.escape(warning) for warning in warnings)+'</p></aside>'
         template=template.replace('<video id="video"',notice+'<video id="video"',1)
-    (folder/"replay.html").write_text(template.replace("__TIMELINE_JSON__",data),encoding="utf-8")
+    (folder/piece_name("replay.html",piece)).write_text(template.replace("__TIMELINE_JSON__",data),encoding="utf-8")
     report={"video_frames":len(timeline),"source_samples":len(timeline),
             "frame_count_note":"Counts submitted source captures; the encoder may repeat/drop frames at the target rate.",
             "matched_samples":sum(r["sample"] is not None for r in timeline),
@@ -177,8 +222,86 @@ def make_replay(folder: Path):
         metadata = json.loads(metadata_path.read_text(encoding='utf-8'))
         report['purpose'] = metadata.get('purpose')
         report['input_context'] = metadata.get('input_context')
-    (folder/"replay.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
+    if between is not None: report.update(piece=piece,from_s=frames[0]['video_seconds'] if frames else None,to_s=frames[-1]['video_seconds'] if frames else None)
+    if piece==1: save_json(folder/"replay.json",report)
     return report
+
+
+def scene_module():
+    """Scene info (1.2.6): what the game showed, as scene.txt."""
+    scene_spec=importlib.util.spec_from_file_location("wuwa_scene",Path(__file__).with_name("wuwa_scene.py"))
+    module=importlib.util.module_from_spec(scene_spec); scene_spec.loader.exec_module(module)
+    return module
+
+
+class Motion:
+    """The mod's camera data for one recording. Up to 290 s it is one file, as it always was. A longer recording starts a
+    new one every PIECE_SECONDS on a thread of its own, and copies and prepares each finished piece while the video runs on."""
+    def __init__(self, client, output, seconds, side_by_side=True, piece_seconds=None):
+        self.client,self.output,self.side_by_side=client,output,side_by_side
+        self.piece_seconds=piece_seconds or PIECE_SECONDS
+        self.long=seconds>290; self.lease=300 if self.long else min(300,seconds+10)
+        self.pieces=[]; self.reports=[]; self.scenes=[]; self.seen=None; self.current=None; self.ended=threading.Event(); self.thread=None; self.trouble=[]
+        self.begin()
+        if self.long:
+            self.thread=threading.Thread(target=self.turn,name='camera-pieces',daemon=True); self.thread.start()
+
+    def begin(self):
+        reply=self.client.request("record_motion",seconds=self.lease)
+        recording=reply.get("recording")
+        if not recording or not recording.get("id"): raise RuntimeError("Backend did not confirm motion recording")
+        self.current=dict(recording,from_ms=int(time.time()*1000))
+
+    def end(self):
+        if self.current is None: return None
+        piece,self.current=self.current,None
+        try: self.client.request("record_motion",seconds=0,recording_id=piece["id"])
+        except (OSError,RuntimeError,TimeoutError): pass  # Game exit closes the file; lease is bounded.
+        piece['to_ms']=int(time.time()*1000); self.pieces.append(piece)
+        return piece
+
+    def turn(self):
+        while not self.ended.wait(self.piece_seconds if self.current else 10):
+            # A piece that cannot start (the game hangs for a moment) is asked for again: the video goes on without it.
+            piece=self.end()
+            try: self.begin()
+            except (OSError,RuntimeError,TimeoutError,ValueError) as problem: self.trouble.append(str(problem)[:200])
+            if piece:
+                try: self.keep(piece,len(self.pieces))
+                except (OSError,RuntimeError,ValueError,KeyError) as problem: self.trouble.append(str(problem)[:200])
+
+    def keep(self, piece, number, window=True):
+        """One finished piece into the recording's folder, with its scene changes and its replay page."""
+        source=Path(piece["path"]).resolve()
+        expected=(self.client.profile/"recordings").resolve()
+        if source.parent!=expected or source.suffix!=".jsonl": raise RuntimeError("Unexpected sidecar path")
+        if not source.is_file() or not self.output.is_dir(): return
+        target=self.output/piece_name("motion.jsonl",number)
+        shutil.copyfile(source,target); piece['kept']=True
+        try:  # never fails the recording
+            scenes=scene_module(); self.seen=self.seen or ({}, {"map": None, "pawn": None})
+            self.scenes+=scenes.events(target,scenes.started_at(self.output),self.seen)
+        except (OSError,ValueError,AttributeError,ImportError,TypeError): pass
+        if self.side_by_side and window: self.reports.append(make_replay(self.output,number,(piece['from_ms'],piece['to_ms'])))
+
+    def finish(self):
+        """After the video: the last piece. Returns the report for replay.json, or None when the page is still to be made."""
+        self.ended.set()
+        if self.thread: self.thread.join(90)
+        piece=self.end()
+        if piece:
+            try: self.keep(piece,len(self.pieces),self.long)
+            except (OSError,RuntimeError,ValueError,KeyError) as problem:
+                if not self.long: raise
+                self.trouble.append(str(problem)[:200])
+        if self.scenes:
+            try: scene_module().save(self.output,self.scenes)
+            except (OSError,ValueError,AttributeError,ImportError): pass
+        if not self.reports: return None
+        first=dict(self.reports[0])
+        first['pieces']=[{key:report.get(key) for key in ('piece','from_s','to_s','matched_samples','source_samples','warnings')} for report in self.reports]
+        if self.trouble: first['motion_trouble']=self.trouble[:20]
+        return first
 
 
 # Pixels per eye. 1536 and 2048 are SteamVR only: 2048 makes a 4096x2048 side-by-side video, the
@@ -257,12 +380,13 @@ def recorder_command(args, client):
             if type(seconds) is not int or not 5<=seconds<=300: raise ValueError('Choose 5..300 seconds for the slow-game stop')
             flags+=[f'--min-game-fps={slow}',f'--slow-seconds={seconds}']
         prefix=[str(exe)]+flags+[str(openvr)]; source='steamvr'
-    return source, prefix+[str(client.pid),str(args.output.resolve()),str(args.seconds),
+    return source, prefix+[str(client.pid),str(args.output.resolve()),str(min(args.seconds,300) if source=='simulator' else args.seconds),
         str(args.fps),str(args.eye_width),str(args.stop_file.resolve())]
 
 
 def record(args):
-    if type(args.seconds) is not int or not 1<=args.seconds<=300: raise ValueError('Choose 1..300 seconds')
+    if type(args.seconds) is not int or not 1<=args.seconds<=LONGEST_PART: raise ValueError(f'Choose 1..{LONGEST_PART} seconds')
+    if getattr(args,'input_plan',None) is not None and args.seconds>300: raise ValueError('An input plan records 1..300 seconds')
     if type(args.fps) is not int or args.fps not in (30,45,60): raise ValueError('Choose 30, 45 or 60 fps')
     if type(args.eye_width) is not int or args.eye_width not in EYE_WIDTHS: raise ValueError('Choose 720, 1024, 1280, 1536 or 2048 pixels per eye')
     if args.output.exists(): raise ValueError("Output already exists; preserve it and choose a new folder")
@@ -285,7 +409,7 @@ def record(args):
         client.assert_focus()
     # Native helpers also bind to the live process. SteamVR refuses an absent
     # server or a different scene process; the simulator requires its own lease.
-    recording=None
+    motion=None
     with client.exclusive():
         source, command=recorder_command(args,client)
         purpose = 'content' if args.video_only else 'playtest'
@@ -293,9 +417,7 @@ def record(args):
         before={**before,'recording_source':source,'recording_purpose':purpose,'input_context':input_context}
         if not args.video_only:
             if before.get("motion_recording",{}).get("active"): raise ValueError("A motion recording is already active")
-            reply=client.request("record_motion",seconds=min(300,args.seconds+10))
-            recording=reply.get("recording")
-            if not recording or not recording.get("id"): raise RuntimeError("Backend did not confirm motion recording")
+            motion=Motion(client,args.output,min(args.seconds,300) if source=='simulator' else args.seconds,getattr(args,'style','sbs')=='sbs')
         error=None
         try:
             if plan:
@@ -306,36 +428,23 @@ def record(args):
                 if completed.returncode: raise RuntimeError(completed.stderr.strip() or "Video recording failed")
         except (OSError,RuntimeError,subprocess.TimeoutExpired) as exc: error=str(exc)
         finally:
-            if recording:
-                try: client.request("record_motion",seconds=0,recording_id=recording["id"])
-                except (OSError,RuntimeError,TimeoutError): pass  # Game exit closes the file; lease is bounded.
+            pieces=motion.finish() if motion else None
             if args.output.is_dir():
                 (args.output/"before.json").write_text(json.dumps(before,indent=2),encoding="utf-8")
                 metadata_path = args.output/'recording.json'
                 if metadata_path.is_file():
                     metadata = json.loads(metadata_path.read_text(encoding='utf-8'))
                     metadata.update(purpose=purpose, input_context=input_context)
-                    metadata_path.write_text(json.dumps(metadata,indent=2),encoding='utf-8')
-                if recording:
-                    source=Path(recording["path"]).resolve()
-                    expected=(client.profile/"recordings").resolve()
-                    if source.parent!=expected or source.suffix!=".jsonl": raise RuntimeError("Unexpected sidecar path")
-                    if source.is_file():
-                        shutil.copyfile(source,args.output/"motion.jsonl")
-                        # Scene info (1.2.6): what the game showed, as scene.txt; never fails the recording.
-                        try:
-                            scene_spec=importlib.util.spec_from_file_location("wuwa_scene",Path(__file__).with_name("wuwa_scene.py"))
-                            scene_module=importlib.util.module_from_spec(scene_spec); scene_spec.loader.exec_module(scene_module)
-                            scene_module.write(args.output)
-                        except (OSError,ValueError,AttributeError,ImportError): pass
+                    save_json(metadata_path,metadata)
                 if getattr(args,'style','sbs')!='sbs':
                     # The replay page reads a side-by-side video; a showcase or one-eye recording is the video itself.
                     report={'style':args.style,'video':VIDEO[args.style],'motion_sidecar':(args.output/'motion.jsonl').is_file(),
                             'purpose':purpose,'input_context':input_context}
                 else:
-                    report=make_replay(args.output)
+                    report=pieces or make_replay(args.output)
+                    if pieces: report.update(purpose=purpose,input_context=input_context)
                 report["error"]=error
-                (args.output/"replay.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
+                save_json(args.output/"replay.json",report)
         if error: raise RuntimeError(error)
     style=getattr(args,'style','sbs')
     return args.output/(VIDEO[style] if style!='sbs' else 'replay.html')
@@ -344,7 +453,7 @@ def record(args):
 def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("output",type=Path)
-    p.add_argument("--seconds",type=int,choices=range(1,301),metavar="1..300",default=120)
+    p.add_argument("--seconds",type=int,choices=range(1,LONGEST_PART+1),metavar=f"1..{LONGEST_PART}",default=120)
     p.add_argument("--fps",type=int,choices=(30,45,60),default=30)
     p.add_argument("--eye-width",type=int,choices=EYE_WIDTHS,default=1024)
     p.add_argument("--sound",action="store_true",help="SteamVR: record what the PC plays (game, voice chat, notifications) as an AAC track")

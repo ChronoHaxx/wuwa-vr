@@ -1,37 +1,37 @@
 {
   "schema": 3,
-  "build": "game-4-0-0",
+  "build": "game-4-0-1",
   "privateCandidate": false,
-  "launcherVersion": "4.0.0",
+  "launcherVersion": "4.0.1",
   "uevrBase": "4ee5c6b6162dee2291fc75f9dfc57667f6d45a2d",
   "uesdkBase": "14478dfae61e8385e0e62116718925c4099b1d18",
-  "backendSha256": "e000411d17c8a334185775bd66240455a3ba92cf41636ad2d2bb2c580aff6f94",
-  "frozenPatchSha256": "168db54a6b30518d2d7262fc133e19ffaa585a39ed4eb841cbe051b4bd668f01",
-  "sourceReconstructedTree": "6a384dba5d80eda5bd910fd744665f43e9cd7d33",
-  "buildCompleted": "2026-12-29T16:54:11+0000",
+  "backendSha256": "0e5e95f7dc4a017caf70baa10c2c9c016898bfd43ffb8ec437e77a05693ba988",
+  "frozenPatchSha256": "c95ae22059514c04248344261668545f343915b5e84d446be45ab8c1cb5a54c4",
+  "sourceReconstructedTree": "d0e362ca77108680d4b96827ecc37bfe1f62252a",
+  "buildCompleted": "2027-01-02T00:08:48+0000",
   "package": {
     "file": "WuWa-VR-Launcher.zip",
-    "bytes": 54130848,
-    "sha256": "105e5e32f2890638ff8bf03ec2dc88341379aca90c554be2c69d337ef43fcf42",
+    "bytes": 53897934,
+    "sha256": "8b90db049acf2355827923e9d702f06147fbf07c1261d0b8f409ee7614fb0b63",
     "public": true
   },
-  "liveAcceptance": "4.0.0 is Tests 29 to 36 and 38 to 40 on top of 1.2.8, for game 4.0 (0x6b203acb). Headset, 23 Dec 2026 (SteamVR, Kuro launcher copy of 4.0): Test 29 HUD and menus, Test 30 no old picture when turning, Test 32 mono theatre, Test 33 windows on walls. Test 36: 28 Dec 2026, start pass, switch pass, freecam pass, mirror pass, play pass, faster skipped, godrays skipped. This exact backend and scripts (steam-20261229-1654): owner check in the headset 29 Dec 2026, start pass, id pass, replay pass, play pass, pictures pass, help pass, shortcut skipped, height skipped. Offline: the 4.0 tables on the 4.0 capture moved by 0x1000 map every site; not run on a second 4.0 client. The Steam copy of 4.0 is not tested.",
+  "liveAcceptance": "4.0.1 is Tests 41 to 47 on top of 4.0.0, for game 4.0 (0x6b203acb). Headset (SteamVR, Kuro launcher copy of 4.0): 30 Dec 2026 Test 41 recording, 31 Dec 2026 Test 45 (this very backend) distant shadows, 1 Jan 2027 Test 46. This exact backend and scripts (steam-20270102-0008): owner check in the headset 2 Jan 2027, start pass, closeups pass, blur pass, switch pass, recording pass, id pass, film skipped, godrays skipped. Offline: the 4.0 tables on the 4.0 capture moved by 0x1000 map every site; not run on a second 4.0 client. The Steam copy of 4.0 is not tested.",
   "previousPublicRelease": {
-    "tag": "beta-1-2-8",
-    "backendSha256": "d5e4d2f8f8e02012fe4fc050cde4fec3c81d478312321bb7bd2f0fa12822a942"
+    "tag": "beta-4-0-0",
+    "backendSha256": "e000411d17c8a334185775bd66240455a3ba92cf41636ad2d2bb2c580aff6f94"
   },
-  "sourceIdentity": "claude/test-40 at 273611e (candidate-20261229-test40): Tests 29 to 36 and 38 to 40 on top of 1.2.8, for game 4.0 (0x6b203acb and other 4.0 builds through WuWaSelfPortTable40.hpp). See docs/launch-kit/GAME-4.0.0.md, docs/UI-4.0-PORT.md and docs/RENDER-4.0-PORT.md.",
+  "sourceIdentity": "claude/shadows-together at 7c8abec (candidate-20270102-test47): Tests 41 to 47 on top of 4.0.0, for game 4.0 (0x6b203acb and other 4.0 builds through WuWaSelfPortTable40.hpp). See docs/launch-kit/GAME-4.0.1.md and docs/RENDER-4.0-PORT.md.",
   "injector": {
     "base": "95d7eee535dda4c59cfe812e4e7942ac05da5541",
     "sha256": "244104e019a1b6dd5bc63775a6407e56cde61fbb781130643941adc108170384",
     "buildCompleted": "2026-10-06T10:28:48.125316+00:00",
     "sourceOverlay": "mod/injector/GUI"
   },
-  "rendererBuild": "game-4-0-0",
+  "rendererBuild": "game-4-0-1",
   "previousRendererAcceptance": "Owner launched r2 on 2026-10-06. Saved-profile cleanup passed: the two repaired override files remained empty after startup. A single cached-only graphics query still timed out at 8 seconds; its matching response arrived after 8.989 seconds with 4 values, 34 uncached getters and 3 missing variables. Live-reader latency remains unaccepted; no retry or graphics/input changes. Headset appearance and performance acceptance remain pending.",
-  "releaseTag": "beta-4-0-0",
+  "releaseTag": "beta-4-0-1",
   "sdkPatchSha256": "3fde0cac206f631094d7931c346642ef470f8ca0e3b118b1047e24c8088e1bdc",
   "sdkReconstructedTree": "0ad1702a10fec58469ec88265fa7297365fffab6",
-  "launcherSha256": "7a5daf65e7cb5eec2c9a317f6ea967efe240d75dc905585abfb6f056495837f9",
-  "setupSha256": "2c1d8824676077ec13f65d9b18971d6e3a1cf3f18457bf0a5e53631d90e78c92"
+  "launcherSha256": "91187a7010c4f07d34fa8ea26b4a4d7ded17be18023f6cd98f7b01a61a234cd9",
+  "setupSha256": "789dd074fab55922ab6b98d6688d3f286c9b674ca67712fe117d01bdf8d8d2d8"
 }

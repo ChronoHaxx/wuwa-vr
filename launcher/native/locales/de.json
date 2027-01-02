@@ -83,7 +83,7 @@
   "helperStopped": "Der Launcher-Helfer läuft nicht.",
   "recordStop": "Aufnahme beenden",
   "openRecordings": "Aufnahmen öffnen",
-  "recordPrivacy": "Prüfe Aufnahmen vor dem Teilen auf Spielernamen, Kontodaten und Stimmen. Aufgenommen wird in Teilen von fünf Minuten, bis du stoppst oder das Spiel endet.",
+  "recordPrivacy": "Prüfe Aufnahmen vor dem Teilen auf Spielernamen, Kontodaten und Stimmen. Aufgenommen wird, bis du stoppst oder das Spiel endet; alle 30 Minuten beginnt eine neue Datei.",
   "controls": "Steuerung",
   "report": "Problem melden",
   "copyDiagnostics": "Diagnose kopieren",

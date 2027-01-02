@@ -83,7 +83,7 @@
   "helperStopped": "O assistente do launcher não está em execução.",
   "recordStop": "Parar gravação",
   "openRecordings": "Abrir gravações",
-  "recordPrivacy": "Revise as gravações em busca de nomes de jogadores, dados de conta e vozes antes de compartilhar. A gravação é feita em partes de cinco minutos até você parar ou o jogo fechar.",
+  "recordPrivacy": "Revise as gravações em busca de nomes de jogadores, dados de conta e vozes antes de compartilhar. A gravação continua até você parar ou o jogo fechar; um novo arquivo começa a cada 30 minutos.",
   "controls": "Controles",
   "report": "Relatar um problema",
   "copyDiagnostics": "Copiar diagnóstico",

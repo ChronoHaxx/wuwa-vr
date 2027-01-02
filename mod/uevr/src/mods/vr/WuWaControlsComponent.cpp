@@ -431,7 +431,7 @@ std::string WuWaControlsComponent::StoryValue::get() const {
 }
 
 WuWaControlsComponent::WuWaControlsComponent() {
-    m_options = {*m_language, *m_enabled, *m_keep_camera, *m_keep_mouse, *m_sync_eye_lod, *m_flat_detail_distance, *m_steady_objects, *m_refill_far_lighting, *m_ambient_occlusion, *m_ambient_occlusion_default, *m_terrain_detail, *m_hide_cutscene_bars, m_suppress_npc_rim, *m_recenter_position, *m_camera, *m_mesh, *m_mouse, *m_auto_mouse, *m_warn_hidden_ui, m_adjust, *m_walk, *m_fixed_distance,
+    m_options = {*m_language, *m_enabled, *m_keep_camera, *m_keep_mouse, *m_sync_eye_lod, *m_sync_eye_shadows, *m_flat_detail_distance, *m_steady_objects, *m_refill_far_lighting, *m_ambient_occlusion, *m_ambient_occlusion_default, *m_terrain_detail, *m_hide_cutscene_bars, m_suppress_npc_rim, *m_recenter_position, *m_camera, *m_mesh, *m_mouse, *m_auto_mouse, *m_warn_hidden_ui, m_adjust, *m_walk, *m_fixed_distance,
         *m_fixed_height, *m_free_speed, *m_free_turn, *m_free_style, *m_drone_response, *m_plane_speed,
         *m_flight_roll, *m_acro_throttle, *m_acro_rate, *m_acro_yaw_rate, *m_acro_expo,
         *m_acro_thrust, *m_acro_drag, *m_acro_tilt, *m_acro_invert_pitch,

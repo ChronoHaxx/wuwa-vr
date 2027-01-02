@@ -83,7 +83,7 @@
   "helperStopped": "El asistente del lanzador no se está ejecutando.",
   "recordStop": "Detener grabación",
   "openRecordings": "Abrir grabaciones",
-  "recordPrivacy": "Revisa las grabaciones por si hay nombres de jugadores, datos de cuenta o voces antes de compartirlas. Se graba en partes de cinco minutos hasta que la detengas o se cierre el juego.",
+  "recordPrivacy": "Revisa las grabaciones por si hay nombres de jugadores, datos de cuenta o voces antes de compartirlas. Se graba hasta que la detengas o se cierre el juego; cada 30 minutos empieza un archivo nuevo.",
   "controls": "Controles",
   "report": "Informar de un problema",
   "copyDiagnostics": "Copiar diagnóstico",

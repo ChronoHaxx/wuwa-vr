@@ -5,6 +5,9 @@
 -- WuWaControls_StoryLayoutDetect / WuWaControls_CharacterLayoutDetect; older backends lack them).
 local M = {}
 local MOVIE = "MediaPlayer /Game/Aki/UI/UIResources/UiPlot/VideoPlayer/CommonVideoPlayer.CommonVideoPlayer"
+-- A film cut into a 3D story scene (4.0's prologue, 30 Dec 2026): the scene's sequence plays it over the whole view
+-- with a player of its own, and in full VR that picture hangs on the head. The scene stays in 3D before and after it.
+local SEQUENCE_MOVIE = "MediaPlayer /Game/Aki/Sequence/Common_Seq/Video/MP_SequenceV2.MP_SequenceV2"
 local STORY = "Class /Script/LGUI.UIExtendToggleSpriteTransition"
 -- The plot system's own state (test 17d): true for the whole dialogue whatever the
 -- input device, also with the game UI hidden. Only for a lease-v2 or later backend, which
@@ -77,30 +80,43 @@ function M.new(env)
         if type(values) ~= "table" or #values > cap then return nil end
         return values
     end
-    -- Indath, 28 Dec 2026 (Discord): on 4.0 some cutscenes stay fixed to the head. Only MOVIE is switched for, so a video
-    -- of another player is written to the log, once each, to know which ones these are.
+    -- Indath, 28 Dec 2026 (Discord): on 4.0 some cutscenes stay fixed to the head. This list showed which player the
+    -- prologue's first film has (SEQUENCE_MOVIE). Every start and stop of any other player is written to the log, so a
+    -- recording tells which one a film used that was not switched for.
     local noted, notes = {}, 0
     local function note_other(o)
-        if notes >= 20 or not env.log then return end
-        local name = o:get_full_name()
-        if noted[name] or bool_getter(o, "IsPlaying") ~= true then return end
-        noted[name], notes = true, notes + 1
-        env.log("WuWaCinema: a video of another player is playing, the view is not switched for it: " .. name)
+        if notes >= 60 or not env.log then return end
+        local name, playing = o:get_full_name(), bool_getter(o, "IsPlaying")
+        if playing == nil or (playing == true) == (noted[name] == true) then return end
+        noted[name], notes = playing or nil, notes + 1
+        env.log("WuWaCinema: a video of another player " .. (playing and "is playing, the view is not switched for it: "
+            or "has stopped: ") .. name)
     end
-    local function movie_signal()
+    -- plot: this sample's plot state. The sequence player only counts inside a running plot, so a player the game leaves
+    -- on "playing" cannot hold the screen after the story. It never holds paused: a sequence opens its next film paused,
+    -- long before it is shown.
+    local function movie_signal(plot)
         local list = objects(s.classes.movie, 16, "Class /Script/MediaAssets.MediaPlayer")
         if not list then return "unknown", "movie schema/index unavailable" end
-        local target
+        local target, film
         for _, o in ipairs(list) do
             if valid(o) and o:get_class():get_full_name() == "Class /Script/MediaAssets.MediaPlayer"
                 and o:get_full_name() == MOVIE then
                 if target then return "unknown", "ambiguous movie asset" end
                 target = o
+            elseif valid(o) and plot == "active" and o:get_full_name() == SEQUENCE_MOVIE then
+                film = o
             elseif valid(o) then
                 pcall(note_other, o)
             end
         end
-        if not target then return "unknown", "movie asset not loaded" end
+        local film_playing
+        if film then film_playing = bool_getter(film, "IsPlaying") end
+        if film_playing == true then return "active", "story scene film playing" end
+        if not target then
+            if film_playing == false then return "clear", "story scene film stopped" end
+            return "unknown", "movie asset not loaded"
+        end
         local playing = bool_getter(target, "IsPlaying")
         if playing == true then return "active", "CommonVideoPlayer playing" end
         if playing == nil then return "unknown", "movie IsPlaying signature unavailable" end
@@ -310,7 +326,6 @@ function M.new(env)
         local current = world()
         if not current then return {world = "0", active = 0, hold = 0, known = 0, detail = "Current world unavailable"} end
         local start_world = current:get_address()
-        local movie_ok, movie, movie_detail = pcall(movie_signal)
         local story_ok, story, story_detail = pcall(story_signal, current)
         local plot, plot_detail = nil, nil
         if s.plot then
@@ -318,6 +333,7 @@ function M.new(env)
             plot_ok, plot, plot_detail = pcall(plot_signal, current)
             if not plot_ok then plot, plot_detail = "unknown", "plot query failed" end
         end
+        local movie_ok, movie, movie_detail = pcall(movie_signal, plot)
         local picture, picture_detail = nil, nil
         if s.picture then
             local picture_ok

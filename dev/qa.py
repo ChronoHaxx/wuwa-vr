@@ -401,6 +401,11 @@ INCLUDES = [GLM, UEVR / 'out/build/x64-RelWithDebInfo/_deps/openxr-src/include',
             UEVR / 'dependencies/lua/src']
 # Lua itself, for tests that run scripts through sol (the UEVR build's lua.lib).
 LUA_LIB = UEVR / 'out/build/x64-RelWithDebInfo/RelWithDebInfo/lua.lib'
+# The hook library, for tests that hook code of their own (the UEVR build's static libraries).
+DEPS = UEVR / 'out/build/x64-RelWithDebInfo/_deps'
+HOOK_INCLUDES = [DEPS / 'safetyhook-src/include', DEPS / 'zydis-src/include']
+HOOK_LIBS = [DEPS / 'safetyhook-build/RelWithDebInfo/safetyhook.lib', DEPS / 'zydis-build/RelWithDebInfo/Zydis.lib',
+             DEPS / 'zydis-build/zycore/RelWithDebInfo/Zycore.lib']
 
 
 def lua_python() -> str | None:
@@ -452,8 +457,14 @@ def run_one(name: str, cmd: list[str] | str, work: Path, env: dict) -> tuple[str
         glm = ''.join(f'/I"{d}" ' for d in INCLUDES if d.is_dir())
         uses_lua = 'sol/sol.hpp' in (ROOT / 'dev' / name).read_text(encoding='utf-8', errors='replace') or \
             'WuWaLuaEnum.hpp' in (ROOT / 'dev' / name).read_text(encoding='utf-8', errors='replace')
+        hooks = '<safetyhook.hpp>' in (ROOT / 'dev' / name).read_text(encoding='utf-8', errors='replace')
+        if hooks and not all(p.exists() for p in HOOK_LIBS):
+            return 'skip', name, f'SKIP {name}: no built hook library under {DEPS}'
+        if hooks:
+            glm += '/O2 ' + ''.join(f'/I"{d}" ' for d in HOOK_INCLUDES)
         # System graphics libraries, for tests of renderers (unused ones cost nothing).
-        lib = (f' "{LUA_LIB}"' if uses_lua and LUA_LIB.exists() else '') + ' d3d12.lib d3d11.lib dxgi.lib d3dcompiler.lib'
+        lib = (f' "{LUA_LIB}"' if uses_lua and LUA_LIB.exists() else '') + ' d3d12.lib d3d11.lib dxgi.lib d3dcompiler.lib' + \
+            (''.join(f' "{p}"' for p in HOOK_LIBS) + ' user32.lib' if hooks else '')
         # write_bytes: write_text would turn each \r\n into \r\r\n, and cmd would then look for a
         # program named "<exe>\r" and skip the test while the script still exited 0.
         script.write_bytes((f'@call "{VCVARS}" >nul\r\n@cl /nologo /utf-8 /std:c++latest /EHsc /MT /Od {glm}'

@@ -1,13 +1,13 @@
-# Mod source — 4.0.0 beta
+# Mod source — 4.0.1 beta
 
 The release target is
-[beta-4-0-0](https://github.com/ChronoHaxx/wuwa-vr/releases/tag/beta-4-0-0),
-launcher **4.0.0**, backend/package build **game-4-0-0**, for game
+[beta-4-0-1](https://github.com/ChronoHaxx/wuwa-vr/releases/tag/beta-4-0-1),
+launcher **4.0.1**, backend/package build **game-4-0-1**, for game
 **4.0**. Source reconstruction, launcher checks, isolated package installation, updater packaging and website checks passed. Headset results and open checks are below.
 The matching `checkpoint.json` and release receipt must identify the final
 artifacts before publication.
 
-The owner played the test builds behind 4.0.0 on game 4.0 in the headset (SteamVR, Kuro launcher copy, UHD download): the HUD and menus, turning the camera on the stereo screen and in mono theatre, and windows and signs on walls. An earlier test build of 4.0.0 was checked in the headset on 28 Dec 2026 (SteamVR, Kuro launcher copy): switching between full VR and the screens, freecam, the floor mirror on the Resonators screen and a few minutes of ordinary play. The exact build in this release was then checked on 29 Dec 2026: it starts and plays, the player ID stays hidden in a recording, a replayed quest shows its whole text, and the VR menu shows its pictures. Moved shortcuts were tried in a simulator only. Saving a camera height you set with a shortcut was only checked by automatic tests. The 4.0 story quest and the new area have not been played in VR yet; if something looks wrong there, please report it without spoilers. Not seen working on 4.0 in the headset yet: god rays. The Steam copy of 4.0 and the smaller HD and SD downloads have not been run yet. Version 1.2.6 and earlier were also played on a Meta Quest Pro with Virtual Desktop. Many dialogue close-ups still sit wider than the 2D shot. See [the 4.0.0 release notes](../docs/launch-kit/GAME-4.0.0.md).
+The owner played 4.0.1 and the test builds before it on game 4.0 in the headset (SteamVR, Kuro launcher copy, UHD download) between 30 Dec 2026 and 2 Jan 2027, including part of the 4.0 story. The exact build in this release was played on 2 Jan 2027: in story close-ups the view kept its distance, blur went off and on, switching between full VR and the stereo screen ran smoothly, and a recording of seven and a half minutes had picture and sound together to the end, with the player ID hidden. Distant shadows were checked on 31 Dec 2026 with the same mod DLL. A flat film inside a 3D story scene has not come up in the headset since that change. Not seen working on 4.0 in the headset yet: god rays. The new recorder has only been used with an NVIDIA card. The Steam copy of 4.0 and the smaller HD and SD downloads have not been run yet. Version 1.2.6 and earlier were also played on a Meta Quest Pro with Virtual Desktop. Many dialogue close-ups still sit wider than the 2D shot. See [the 4.0.1 release notes](../docs/launch-kit/GAME-4.0.1.md).
 
 Update the app, then explicitly install the new VR package in step 02: the app
 update preserves the existing selection. Keep the previous package for rollback.

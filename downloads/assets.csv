@@ -365,3 +365,10 @@ date,tag,published,asset,category,download_count
 2027-01-01,beta-4-0-0,2026-12-29,ChronoHaxx.WuWaVR-4.0.0-win-beta-full.nupkg,app_update,15
 2027-01-01,beta-4-0-0,2026-12-29,WuWa-VR-Launcher.zip,mod_package,23
 2027-01-01,beta-4-0-0,2026-12-29,WuWa-VR-Setup.exe,installer,16
+2027-01-02,beta-4-0-0,2026-12-29,ChronoHaxx.WuWaVR-4.0.0-win-beta-full.nupkg,app_update,17
+2027-01-02,beta-4-0-0,2026-12-29,SHA256SUMS.txt,docs,7
+2027-01-02,beta-4-0-0,2026-12-29,START-HERE.txt,docs,6
+2027-01-02,beta-4-0-0,2026-12-29,WuWa-VR-Launcher.zip,mod_package,27
+2027-01-02,beta-4-0-0,2026-12-29,WuWa-VR-Setup.exe,installer,25
+2027-01-02,beta-1-2-8,2026-11-17,WuWa-VR-Launcher.zip,mod_package,135
+2027-01-02,beta-1-2-7,2026-11-12,WuWa-VR-Launcher.zip,mod_package,70
